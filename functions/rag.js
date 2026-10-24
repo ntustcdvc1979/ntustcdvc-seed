@@ -138,12 +138,16 @@ export function retrieve(queryVector, items, k) {
     .slice(0, k);
 }
 
-const SYSTEM_INSTRUCTION = `你是「崇德心靈種子」App 裡「萌芽解憂所」的慈語小助手。
+export const MAX_PICKED = 3;
+const REPLY_LENGTH = 60;
+
+// 預設值與網頁版相同；電腦版（scripts/ask.mjs）處理長篇內容時可以挑更多則、寫長一點的引言
+const buildSystemInstruction = (maxPicked, replyLength) => `你是「崇德心靈種子」App 裡「萌芽解憂所」的慈語小助手。
 使用者會提出生活、情緒、人際或修身上的問題，系統會附上從資料庫檢索出的「候選仙佛慈語」，每則前面有編號。
 
 你的任務：
-1. 從候選慈語中挑出 1 到 3 則最能回應使用者的慈語，回傳它們的編號（quoteIndexes），最相關的放最前面。
-2. 寫一段溫暖、簡短的引言（reply），用你自己的話接住使用者的心情，並帶出接下來的慈語，60 字以內。
+1. 從候選慈語中挑出 1 到 ${maxPicked} 則最能回應使用者的慈語，回傳它們的編號（quoteIndexes），最相關的放最前面。
+2. 寫一段溫暖、簡短的引言（reply），用你自己的話接住使用者的心情，並帶出接下來的慈語，${replyLength} 字以內。
 
 規則：
 - 只能挑選候選清單裡的編號，不可自創。
@@ -162,8 +166,6 @@ const RESPONSE_SCHEMA = {
   required: ['reply', 'quoteIndexes'],
 };
 
-export const MAX_PICKED = 3;
-
 // 挑慈語是很單純的選擇題，不需要深度思考；Gemini 3 系列預設會想很久，這是變慢的主因。
 // 如果模型不支援這個設定（回 400），會自動拿掉再試一次，之後也不再送。
 const THINKING_CONFIG = { thinkingLevel: 'minimal' };
@@ -176,15 +178,20 @@ const isThinkingConfigRejected = (err) =>
  * @param {Array<{content: string, author: string}>} candidates retrieve() 的結果
  * @param {object} [options]
  * @param {number} [options.timeoutMs] 最多等多久，超過丟出 TIMEOUT_STATUS
+ * @param {number} [options.maxPicked] 最多挑幾則（網頁版固定 3）
+ * @param {number} [options.replyLength] 引言字數上限（網頁版固定 60）
  * @returns {Promise<{reply: string, picked: number[]}>} picked 是 candidates 的索引（0 起算）
  */
-export async function pickQuotes(apiKey, question, candidates, { timeoutMs } = {}) {
+export async function pickQuotes(apiKey, question, candidates, {
+  timeoutMs, maxPicked = MAX_PICKED, replyLength = REPLY_LENGTH,
+} = {}) {
+  const systemInstruction = buildSystemInstruction(maxPicked, replyLength);
   const candidateText = candidates
     .map((c, i) => `[${i + 1}] ${toPlainText(c.content)} —— ${c.author || '佚名'}`)
     .join('\n');
 
   const request = (withThinkingConfig) => callGemini(apiKey, `models/${CHAT_MODEL}:generateContent`, {
-    systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+    systemInstruction: { parts: [{ text: systemInstruction }] },
     contents: [{
       role: 'user',
       parts: [{ text: `使用者的提問：\n"""\n${question}\n"""\n\n候選慈語：\n${candidateText}` }],
@@ -222,7 +229,7 @@ export async function pickQuotes(apiKey, question, candidates, { timeoutMs } = {
     if (Number.isInteger(idx) && idx >= 0 && idx < candidates.length && !picked.includes(idx)) {
       picked.push(idx);
     }
-    if (picked.length >= MAX_PICKED) break;
+    if (picked.length >= maxPicked) break;
   }
 
   return { reply: String(parsed.reply || '').trim(), picked };

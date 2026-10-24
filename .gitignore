@@ -165,3 +165,6 @@ firestore.rules
 # Cloud Functions 本機機密（emulator 用）
 *.secret.local
 .runtimeconfig.json
+
+# 萌芽解憂所電腦版：自己的長文與結果放這裡，不進版控
+functions/local/

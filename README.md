@@ -151,6 +151,33 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 - 慈語卡片可以點愛心收藏，會出現在「智慧錦囊」
 - 開放範圍由 `src/config/admin.js` 的 `AI_ROLLOUT` 控制：`'admin'` 只有管理員看得到，`'all'` 全部開放
 
+### 電腦版（長篇內容）
+
+在自己電腦上使用，跟網頁版是同一套慈語目錄、模型與挑選規則，但沒有 300 字限制，也不會出現在網頁或歷史紀錄裡。
+長文會先切成約 500 字一段，每段各自比對，所以內容談到好幾件事時，每件事都有機會找到對應的慈語。
+
+把長文存成 UTF-8 文字檔放在 `functions\local\`（此資料夾不進版控），然後在 PowerShell：
+
+```powershell
+cd functions
+$env:GEMINI_API_KEY="你的金鑰"
+npm run ask -- local\心事.txt
+npm run ask -- local\心事.txt --pick 5 --out local\結果.txt
+npm run ask -- "也可以直接輸入短短一句"
+npm run ask -- --help
+```
+
+| 選項 | 說明 | 預設 |
+| --- | --- | --- |
+| `--pick` | 最多挑幾則慈語（1~10） | 3 |
+| `--top` | 交給 AI 挑選的候選數量 | 12 |
+| `--reply-length` | 引言字數上限 | 100 |
+| `--non-taoqin` | 只從一般慈語中挑 | 全部 |
+| `--out` | 結果另外存成文字檔 | — |
+| `--verbose` | 顯示每則候選的相似度與對應的段落 | — |
+
+每次執行大約花 8 次 Firestore 讀取，加上「段數 + 1」次 Gemini 呼叫，跟網頁版共用同一個免費額度。
+
 ### 第一次部署
 
 需要 Firebase 的 **Blaze（用量計費）方案**才能使用 Cloud Functions；小社團的用量在免費額度內。
