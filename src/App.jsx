@@ -54,6 +54,8 @@ async function loadAllQuotes() {
 
 // AI 小助手用到時才下載（連同 Cloud Functions SDK），不拖慢首頁載入
 const AiChatModal = lazy(() => import('./components/AiChatModal'));
+// 心田（含畫板）打開時才下載
+const HeartFieldModal = lazy(() => import('./components/HeartFieldModal'));
 // 管理後台只有管理員會用到，一般使用者不需要下載
 const AdminPage = lazy(() => import('./components/AdminPage'));
 
@@ -80,6 +82,7 @@ function App() {
   const [ignoreInAppBrowser, setIgnoreInAppBrowser] = useState(false);
   const [loginError, setLoginError] = useState(null);
   const [showAiChat, setShowAiChat] = useState(false);
+  const [showHeartField, setShowHeartField] = useState(false);
   const [adminCheck, setAdminCheck] = useState({ uid: null, isAdmin: false });
   const [route, setRoute] = useState(() => window.location.hash);
 
@@ -550,6 +553,17 @@ function App() {
                   </h2>
                 </button>
 
+                {/* 心田：每天的修辦省思；今天寫過會打勾（日期記在使用者資料，不必另外讀取） */}
+                <button
+                  onClick={() => setShowHeartField(true)}
+                  className="mt-1 cursor-pointer border-2 border-black px-3 py-1.5 rounded-xl font-black text-sm text-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all flex items-center gap-1"
+                  style={{ backgroundColor: theme.green }}
+                >
+                  <span>🌾</span>
+                  <span>心田</span>
+                  {userData?.lastJournalDate === getTodayKey() && <span className="text-xs" aria-label="今天已記錄">✔️</span>}
+                </button>
+
                 {ENABLE_CHALLENGE && (
                   <button
                     onClick={drawChallenge}
@@ -667,6 +681,17 @@ function App() {
             onSignOut={() => signOut(auth)}
             onOpenAdmin={isAdmin ? openAdmin : null}
           />
+        )}
+
+        {/* 心田 */}
+        {showHeartField && (
+          <Suspense fallback={null}>
+            <HeartFieldModal
+              uid={user.uid}
+              onClose={() => setShowHeartField(false)}
+              onSaved={(dateKey) => setUserData(prev => ({ ...prev, lastJournalDate: dateKey }))}
+            />
+          </Suspense>
         )}
 
         {/* 萌芽解憂所（AI） */}

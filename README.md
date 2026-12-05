@@ -47,6 +47,8 @@ src/
 | `events` | 活動公告，欄位：`title`、`description`、`posterUrl`、`endDate` |
 | `quote_catalog` | 慈語目錄：把全部慈語與向量打包成少數幾份文件，讀一次約 8 次讀取（只有 Cloud Function 能讀寫，由 `daily_quotes` 自動產生） |
 | `ai_chats/{uid}` | 萌芽解憂所的問答紀錄，每人一份文件，只存慈語 id（只有 Cloud Function 能讀寫） |
+| `users/{uid}/journal/{YYYY-MM-DD}` | 心田：每天的心情與省思，欄位：`date`、`emotion`、`drawing`、`reflection`、`promptText`（**只有本人能讀寫**） |
+| `reflection_prompts` | 心田的引導題目，欄位：`text`、`order`（登入者可讀，只有管理員能改） |
 | `quote_embeddings` | 舊版的慈語向量，已由 `quote_catalog` 取代；確認一切正常後可以刪除 |
 
 ## 本機開發
@@ -109,9 +111,24 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 - 前端只負責決定要不要顯示介面（`src/config/admin.js`，存的是管理員 Email 的 SHA-256）；
   真正阻擋非管理員修改的是 Firestore 規則
 - Firestore 規則放在專案根目錄的 `firestore.rules`。因為含有管理員 Email，**此檔不進版控**，
-  修改後請到 Firebase Console → Firestore Database → 規則，貼上整份內容並發布
+  修改後在專案根目錄執行 `npx firebase-tools@latest deploy --only firestore:rules` 發布
+  （或到 Firebase Console → Firestore Database → 規則，貼上整份內容並發布）
 
 新增管理員：在 `src/config/admin.js` 加入對方 Email 的 hash，並在 `firestore.rules` 的 `isAdmin()` 加上對方 Email。
+
+## 心田（每日修辦省思）
+
+主畫面左側的 🌾 心田 按鈕，今天記錄過會打勾。
+
+- **今天的心情**：感恩、歡喜、憂愁、我也不懂自己的內心、心煩、平靜六種貼圖，或「自己畫」一張（256×256 PNG，存在紀錄裡）
+- **今天的省思**：寫下今天遇到的人事物；不知道寫什麼時，可以選一個引導題目來回答
+- **回顧**：由新到舊看過去的紀錄
+- 每天一份，當天可以反覆修改；**只有本人能讀寫**，管理員也看不到
+- 貼圖設定在 `src/config/emotions.js`，之後想換成自己設計的圖，加上 `image` 欄位即可（新增心情時也要同步修改 `firestore.rules`）
+
+修改引導題目：在 `src/utils/` 建立 `prompts.txt`（一行一題），然後執行
+`node .\uploadPrompts.cjs`。資料庫的題目會變得和檔案一模一樣；沒有 `prompts.txt` 時使用
+`src/data/defaultReflectionPrompts.json` 的預設題目。
 
 ## 智慧語錄（不需登入）
 
@@ -236,4 +253,5 @@ Cloud Function 部署時會固定使用當下的金鑰版本，**只改 secret �
 node src/utils/uploadQuotes.cjs
 node src/utils/uploadEvents.cjs
 node src/utils/uploadChallenges.cjs
+node src/utils/uploadPrompts.cjs   # 心田引導題目（同步，不會重複）
 ```
