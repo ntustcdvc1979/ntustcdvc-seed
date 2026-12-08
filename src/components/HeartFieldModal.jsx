@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { theme } from '../styles/theme';
+import { selectedStyle, theme } from '../styles/theme';
 import { getTodayKey } from '../utils/gameLogic';
 import { CUSTOM_EMOTION, EMOTIONS, findEmotion } from '../config/emotions';
 import {
@@ -64,7 +64,8 @@ export default function HeartFieldModal({ uid, userName, onClose, onSaved }) {
               <button
                 key={id}
                 onClick={() => openTab(id)}
-                className={`flex-1 cursor-pointer py-2 rounded-xl border-2 border-black font-black text-sm transition-all ${tab === id ? 'bg-black text-white' : 'bg-white'}`}
+                className="flex-1 cursor-pointer py-2 rounded-xl border-2 border-black font-black text-sm transition-all"
+                style={tab === id ? selectedStyle : { backgroundColor: '#fff', color: theme.dark }}
               >
                 {label}
               </button>
@@ -290,7 +291,9 @@ function EmotionSticker({ emotion, selected, onClick }) {
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`flex flex-col items-center gap-1.5 cursor-pointer rounded-2xl border-2 p-2 transition-all ${selected ? 'border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] -translate-y-0.5' : 'border-transparent hover:border-gray-300'}`}
+      className={`flex flex-col items-center gap-1.5 cursor-pointer rounded-2xl border-2 p-2 transition-all ${selected ? '-translate-y-0.5' : 'border-transparent hover:border-gray-300'}`}
+      // 選到時：和其他按鈕一樣用 logo 的橘色底，加上黑框讓選取狀態一眼就看得出來
+      style={selected ? { ...selectedStyle, borderColor: theme.dark, boxShadow: `3px 3px 0px 0px ${theme.dark}` } : undefined}
     >
       <span
         className="w-14 h-14 text-3xl rounded-full border-2 border-black flex items-center justify-center"
@@ -309,8 +312,8 @@ function VisibilityChoice({ isPublic, onChange }) {
       type="button"
       onClick={() => onChange(value)}
       aria-pressed={isPublic === value}
-      className={`flex-1 cursor-pointer py-2.5 rounded-xl border-2 border-black font-black text-sm transition-all ${isPublic === value ? 'bg-black text-white' : 'bg-white'}`}
-      style={isPublic === value ? undefined : { color: theme.dark }}
+      className="flex-1 cursor-pointer py-2.5 rounded-xl border-2 border-black font-black text-sm transition-all"
+      style={isPublic === value ? selectedStyle : { backgroundColor: '#fff', color: theme.dark }}
     >
       {label}
     </button>
@@ -460,7 +463,7 @@ function History({ uid, userName }) {
                 title={isToday ? '今天的紀錄請在「今天」分頁調整' : undefined}
                 aria-label={isPublic ? '已公開，點一下改成不公開' : '不公開，點一下公開到心園'}
                 className="shrink-0 self-start cursor-pointer text-[11px] font-black px-2.5 py-1 rounded-full border-2 border-black transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                style={isPublic ? { backgroundColor: theme.yellow, color: '#fff' } : { backgroundColor: '#fff', color: theme.dark }}
+                style={isPublic ? selectedStyle : { backgroundColor: '#fff', color: theme.dark }}
               >
                 {isPublic ? '🌻 已公開' : '🔒 不公開'}
               </button>

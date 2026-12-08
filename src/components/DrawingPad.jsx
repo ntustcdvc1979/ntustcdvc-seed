@@ -1,5 +1,5 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { theme } from '../styles/theme';
+import { selectedStyle, theme } from '../styles/theme';
 
 // 畫布實際解析度；存檔的圖就是這個大小，線條簡單的圖約 10~40KB
 const SIZE = 256;
@@ -11,8 +11,8 @@ const BRUSHES = [
 const MAX_UNDO = 20;
 const BACKGROUND = '#ffffff';
 
-const toolClass = (active) =>
-  `cursor-pointer h-8 px-3 rounded-full border-2 border-black font-black text-xs transition-all ${active ? 'bg-black text-white' : 'bg-white'}`;
+const toolClass = 'cursor-pointer h-8 px-3 rounded-full border-2 border-black font-black text-xs transition-all';
+const toolStyle = (active) => (active ? selectedStyle : { backgroundColor: '#fff', color: theme.dark });
 
 /**
  * 「自己畫」的畫板，手機手指與電腦滑鼠都能畫。
@@ -144,13 +144,13 @@ export default function DrawingPad({ initialImage, ref }) {
 
       <div className="flex flex-wrap justify-center gap-2">
         {BRUSHES.map((b) => (
-          <button key={b.width} type="button" onClick={() => setBrush(b.width)} className={toolClass(brush === b.width)}>
+          <button key={b.width} type="button" onClick={() => setBrush(b.width)} className={toolClass} style={toolStyle(brush === b.width)}>
             {b.label}
           </button>
         ))}
-        <button type="button" onClick={() => setErasing((v) => !v)} className={toolClass(erasing)}>橡皮擦</button>
-        <button type="button" onClick={undo} disabled={!canUndo} className={`${toolClass(false)} disabled:opacity-30 disabled:cursor-not-allowed`}>↩ 復原</button>
-        <button type="button" onClick={clear} className={toolClass(false)} style={{ color: theme.dark }}>清空</button>
+        <button type="button" onClick={() => setErasing((v) => !v)} className={toolClass} style={toolStyle(erasing)}>橡皮擦</button>
+        <button type="button" onClick={undo} disabled={!canUndo} className={`${toolClass} disabled:opacity-30 disabled:cursor-not-allowed`} style={toolStyle(false)}>↩ 復原</button>
+        <button type="button" onClick={clear} className={toolClass} style={toolStyle(false)}>清空</button>
       </div>
     </div>
   );
