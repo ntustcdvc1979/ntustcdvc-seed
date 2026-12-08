@@ -688,6 +688,7 @@ function App() {
           <Suspense fallback={null}>
             <HeartFieldModal
               uid={user.uid}
+              userName={userData.name}
               onClose={() => setShowHeartField(false)}
               onSaved={(dateKey) => setUserData(prev => ({ ...prev, lastJournalDate: dateKey }))}
             />

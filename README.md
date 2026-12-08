@@ -47,7 +47,7 @@ src/
 | `events` | 活動公告，欄位：`title`、`description`、`posterUrl`、`endDate` |
 | `quote_catalog` | 慈語目錄：把全部慈語與向量打包成少數幾份文件，讀一次約 8 次讀取（只有 Cloud Function 能讀寫，由 `daily_quotes` 自動產生） |
 | `ai_chats/{uid}` | 萌芽解憂所的問答紀錄，每人一份文件，只存慈語 id（只有 Cloud Function 能讀寫） |
-| `users/{uid}/journal/{YYYY-MM-DD}` | 心田：每天的心情與省思，欄位：`date`、`emotion`、`drawing`、`reflection`、`promptText`（**只有本人能讀寫**） |
+| `users/{uid}/journal/{YYYY-MM-DD}` | 心田：每天的心情與省思，欄位：`date`、`emotion`、`drawing`、`reflection`、`promptText`、`isPublic`、`authorName`（只有本人能寫；`isPublic` 為 true 的登入者都能讀，其餘只有本人能讀） |
 | `reflection_prompts` | 心田的引導題目，欄位：`text`、`order`（登入者可讀，只有管理員能改） |
 | `quote_embeddings` | 舊版的慈語向量，已由 `quote_catalog` 取代；確認一切正常後可以刪除 |
 
@@ -122,8 +122,11 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 
 - **今天的心情**：感恩、歡喜、憂愁、我也不懂自己的內心、心煩、平靜六種貼圖，或「自己畫」一張（256×256 PNG，存在紀錄裡）
 - **今天的省思**：寫下今天遇到的人事物；不知道寫什麼時，可以選一個引導題目來回答
-- **回顧**：由新到舊看過去的紀錄
-- 每天一份，當天可以反覆修改；**只有本人能讀寫**，管理員也看不到
+- **回顧**：由新到舊看過去的紀錄，每一則都能單獨切換公開 / 不公開（改成公開前會先確認）
+- **心園**：大家公開的心田，由新到舊，顯示作者暱稱
+- 每天一份，當天可以反覆修改；**預設不公開，只有本人看得到**，管理員也看不到
+- 公開時顯示的暱稱由規則核對必須等於本人資料裡的 `name`，無法冒用別人的名字；
+  心園的查詢需要 `firestore.indexes.json` 的索引（`npx firebase-tools@latest deploy --only firestore` 會一起發布規則與索引）
 - 貼圖設定在 `src/config/emotions.js`，之後想換成自己設計的圖，加上 `image` 欄位即可（新增心情時也要同步修改 `firestore.rules`）
 
 修改引導題目：在 `src/utils/` 建立 `prompts.txt`（一行一題），然後執行
