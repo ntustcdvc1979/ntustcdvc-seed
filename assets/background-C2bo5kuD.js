@@ -1,0 +1,1 @@
+var e=`/ntustcdvc-seed/assets/background-CDR9p8FM.webp`;export{e as t};
