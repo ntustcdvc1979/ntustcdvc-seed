@@ -16,7 +16,8 @@ const toolStyle = (active) => (active ? selectedStyle : { backgroundColor: '#fff
 
 /**
  * 「自己畫」的畫板，手機手指與電腦滑鼠都能畫。
- * 透過 ref 取得：toDataURL() 匯出 PNG、hasContent() 是否有畫任何東西。
+ * 透過 ref 取得：toDataURL() 匯出 PNG、hasContent() 是否有畫任何東西、
+ * isDirty() 是否有還沒存檔的筆跡、markSaved() 存檔後呼叫。
  */
 export default function DrawingPad({ initialImage, ref }) {
   const canvasRef = useRef(null);
@@ -24,6 +25,7 @@ export default function DrawingPad({ initialImage, ref }) {
   const lastPointRef = useRef(null);
   const undoStack = useRef([]);
   const hasContentRef = useRef(Boolean(initialImage));
+  const dirtyRef = useRef(false);
   const [color, setColor] = useState(COLORS[0]);
   const [brush, setBrush] = useState(BRUSHES[0].width);
   const [erasing, setErasing] = useState(false);
@@ -34,7 +36,7 @@ export default function DrawingPad({ initialImage, ref }) {
     ctx.fillStyle = BACKGROUND;
     ctx.fillRect(0, 0, SIZE, SIZE);
     if (!initialImage) return;
-    // 編輯今天已經畫過的圖：在原本的圖上繼續畫
+    // 編輯已經畫過的圖：在原本的圖上繼續畫
     const img = new Image();
     img.onload = () => ctx.drawImage(img, 0, 0, SIZE, SIZE);
     img.src = initialImage;
@@ -43,6 +45,8 @@ export default function DrawingPad({ initialImage, ref }) {
   useImperativeHandle(ref, () => ({
     toDataURL: () => canvasRef.current.toDataURL('image/png'),
     hasContent: () => hasContentRef.current,
+    isDirty: () => dirtyRef.current,
+    markSaved: () => { dirtyRef.current = false; },
   }), []);
 
   const ctx = () => canvasRef.current.getContext('2d');
@@ -60,6 +64,7 @@ export default function DrawingPad({ initialImage, ref }) {
     undoStack.current.push({ image: ctx().getImageData(0, 0, SIZE, SIZE), hasContent: hasContentRef.current });
     if (undoStack.current.length > MAX_UNDO) undoStack.current.shift();
     setCanUndo(true);
+    dirtyRef.current = true; // 每次下筆或清空之前都會經過這裡
   };
 
   const strokeTo = (to) => {
@@ -119,7 +124,7 @@ export default function DrawingPad({ initialImage, ref }) {
         ref={canvasRef}
         width={SIZE}
         height={SIZE}
-        aria-label="畫下今天的心情"
+        aria-label="畫下這一天的心情"
         className="w-full max-w-[256px] aspect-square rounded-2xl border-4 border-black bg-white touch-none cursor-crosshair"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

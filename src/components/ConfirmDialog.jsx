@@ -6,7 +6,7 @@ import { theme } from '../styles/theme';
  * 不用瀏覽器內建的 window.confirm()：LINE / Facebook 等 App 內建瀏覽器常會擋掉它，
  * 有時不跳出來、有時直接當作按了確定，對「刪除」這種動作太危險。
  */
-export default function ConfirmDialog({ title, message, confirmLabel = '確認', onConfirm, onCancel, busy = false }) {
+export default function ConfirmDialog({ title, message, confirmLabel = '確認', cancelLabel = '取消', onConfirm, onCancel, busy = false }) {
   return (
     <div
       className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in duration-200"
@@ -32,7 +32,7 @@ export default function ConfirmDialog({ title, message, confirmLabel = '確認',
             className="cursor-pointer py-3 rounded-2xl border-2 border-black font-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50"
             style={{ color: theme.dark }}
           >
-            取消
+            {cancelLabel}
           </button>
           <button
             onClick={onConfirm}

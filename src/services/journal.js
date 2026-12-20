@@ -5,11 +5,13 @@
  *   reflection_prompts/{id}            引導省思的預設題目 { text, order }，由 src/utils/uploadPrompts.cjs 維護
  */
 import {
-  collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter,
+  collection, collectionGroup, doc, getDocs, limit, orderBy, query, serverTimestamp, startAfter,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase-config';
 import defaultPrompts from '../data/defaultReflectionPrompts.json';
+import { getTodayKey } from '../utils/gameLogic';
+import { addDays } from '../utils/dateKeys';
 
 export const REFLECTION_MAX_LENGTH = 2000;
 // 自己畫的心情圖（base64）最大長度；Firestore 規則也有同樣的上限
@@ -18,7 +20,7 @@ export const JOURNAL_PAGE_SIZE = 10;
 
 const journalCol = (uid) => collection(db, 'users', uid, 'journal');
 
-// 同一次使用網頁期間，題目和今天的紀錄只讀一次
+// 同一次使用網頁期間，題目和每一天的紀錄都只讀一次
 let promptsCache = null;
 const entryCache = new Map(); // `${uid}/${dateKey}` → entry | null
 
@@ -40,19 +42,34 @@ export async function fetchReflectionPrompts() {
   }
 }
 
-/** @returns {Promise<object|null>} 那一天的紀錄；還沒寫過回傳 null */
-export async function getJournalEntry(uid, dateKey) {
-  const key = `${uid}/${dateKey}`;
-  if (entryCache.has(key)) return entryCache.get(key);
-  const snap = await getDoc(doc(journalCol(uid), dateKey));
-  const entry = snap.exists() ? snap.data() : null;
-  entryCache.set(key, entry);
-  return entry;
+/**
+ * 讀取一段日期（含頭尾）的紀錄。讀過的日子用快取，只查還沒讀過的那一段；
+ * 讀取次數等於那一段裡「有寫」的天數，空白的日子不計。
+ * @returns {Promise<Record<string, object|null>>} 日期 → 紀錄；還沒寫過的是 null
+ */
+export async function getJournalRange(uid, fromKey, toKey) {
+  const days = [];
+  for (let day = fromKey; day <= toKey; day = addDays(day, 1)) days.push(day);
+
+  const unread = days.filter((day) => !entryCache.has(`${uid}/${day}`));
+  if (unread.length > 0) {
+    const snap = await getDocs(query(
+      journalCol(uid),
+      where('date', '>=', unread[0]),
+      where('date', '<=', unread.at(-1)),
+    ));
+    const found = new Map(snap.docs.map((d) => [d.id, d.data()]));
+    unread.forEach((day) => {
+      // 查詢途中如果剛好存檔了，以存檔後的內容為準
+      if (!entryCache.has(`${uid}/${day}`)) entryCache.set(`${uid}/${day}`, found.get(day) ?? null);
+    });
+  }
+  return Object.fromEntries(days.map((day) => [day, entryCache.get(`${uid}/${day}`)]));
 }
 
 /**
- * 儲存那一天的心田，同時在使用者資料記下「最後記錄的日期」，
- * 主畫面就能直接判斷今天寫過了沒，不必再多讀一次。
+ * 儲存那一天的心田。寫的是今天時，同時在使用者資料記下日期，
+ * 主畫面就能直接判斷今天寫過了沒，不必再多讀一次；補寫過去的日子不能動到它，否則今天的打勾會消失。
  *
  * @param {boolean} isPublic 是否公開到心園（預設不公開）
  * @param {string} authorName 公開時顯示的暱稱；Firestore 規則會核對它等於本人資料裡的 name
@@ -74,7 +91,7 @@ export async function saveJournalEntry(uid, dateKey, { emotion, drawing, reflect
     updatedAt: serverTimestamp(),
     ...(isNew ? { createdAt: serverTimestamp() } : {}),
   }, { merge: true });
-  batch.update(doc(db, 'users', uid), { lastJournalDate: dateKey });
+  if (dateKey === getTodayKey()) batch.update(doc(db, 'users', uid), { lastJournalDate: dateKey });
   await batch.commit();
 
   entryCache.set(`${uid}/${dateKey}`, entry);
@@ -133,6 +150,8 @@ export async function listJournalEntries(uid, cursor = null) {
     ...(cursor ? [startAfter(cursor)] : []),
     limit(JOURNAL_PAGE_SIZE),
   ));
+  // 順便記住讀到的內容，從回顧點「編輯」時就不必再讀一次
+  snap.docs.forEach((d) => entryCache.set(`${uid}/${d.id}`, d.data()));
   return {
     entries: snap.docs.map((d) => d.data()),
     cursor: snap.docs.at(-1) ?? null,
