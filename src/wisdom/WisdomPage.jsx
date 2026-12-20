@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { theme } from '../styles/theme';
 import { Logos } from '../assets/AssetManager';
 import { renderContent } from '../components/utils';
-import { fetchQuotes } from '../services/quotes';
+import { fetchQuotes, recordWisdomDraw } from '../services/quotes';
 import BackgroundImg from '../assets/background.webp';
 
 /**
@@ -48,6 +48,7 @@ export default function WisdomPage() {
     setCurrent(next);
     // 換一個 key 讓卡片每次都重新播放出場動畫
     setDrawCount((n) => n + 1);
+    recordWisdomDraw(next.id);
   };
 
   return (

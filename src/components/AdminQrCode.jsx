@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { theme } from '../styles/theme';
 import { copyToClipboard } from '../utils/browserEnv';
+import AdminWisdomDraws from './AdminWisdomDraws';
 
 // 智慧語錄頁的網址（依目前網站位置自動產生，正式站就是 GitHub Pages 的網址）
 const WISDOM_URL = new URL('wisdom.html', window.location.origin + import.meta.env.BASE_URL).href;
 
 const buttonClass = 'cursor-pointer px-4 py-2.5 rounded-2xl border-2 border-black font-black text-sm shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all';
 
-/** 管理後台「智慧語錄 QR Code」分頁 */
+/** 管理後台「語錄」分頁：智慧語錄的 QR Code，以及最近 7 天抽到的語錄 */
 export default function AdminQrCode() {
   const [qrSrc, setQrSrc] = useState(null);
   const [error, setError] = useState(false);
@@ -63,6 +64,10 @@ export default function AdminQrCode() {
         <a href={WISDOM_URL} target="_blank" rel="noopener noreferrer" className={`${buttonClass} bg-white`} style={{ color: theme.dark }}>
           ↗ 開啟頁面
         </a>
+      </div>
+
+      <div className="self-stretch mt-8 pt-6 border-t-2 border-black">
+        <AdminWisdomDraws />
       </div>
     </div>
   );

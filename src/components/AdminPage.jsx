@@ -47,11 +47,17 @@ export default function AdminPage({ isAdmin, onExit }) {
 const TABS = [
   { id: 'taoqin', label: '👥 道親', Component: TaoQinManager },
   { id: 'events', label: '📅 活動', Component: AdminEvents },
-  { id: 'qrcode', label: '📱 語錄 QR', Component: AdminQrCode },
+  { id: 'qrcode', label: '📱 語錄', Component: AdminQrCode },
 ];
 
 function AdminConsole({ onExit }) {
   const [tab, setTab] = useState('taoqin');
+  const [opened, setOpened] = useState(() => new Set(['taoqin']));
+
+  const openTab = (id) => {
+    setTab(id);
+    setOpened((prev) => new Set(prev).add(id));
+  };
 
   return (
     <div className="min-h-screen w-full bg-[#fffdf5] flex justify-center p-4 sm:p-6">
@@ -70,7 +76,7 @@ function AdminConsole({ onExit }) {
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => openTab(t.id)}
               className={`flex-1 cursor-pointer py-2.5 rounded-2xl border-2 border-black font-black text-sm transition-all ${tab === t.id ? 'bg-black text-white' : 'bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]'}`}
             >
               {t.label}
@@ -79,8 +85,8 @@ function AdminConsole({ onExit }) {
         </div>
 
         <div className="bg-white border-4 border-black rounded-[2rem] p-5 sm:p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col">
-          {/* 切換分頁時只隱藏、不卸載，回到原分頁不必重新讀取資料 */}
-          {TABS.map((t) => (
+          {/* 打開過的分頁才載入；切換時只隱藏、不卸載，回到原分頁不必重新讀取資料 */}
+          {TABS.filter((t) => opened.has(t.id)).map((t) => (
             <div key={t.id} className={tab === t.id ? '' : 'hidden'}>
               <t.Component />
             </div>

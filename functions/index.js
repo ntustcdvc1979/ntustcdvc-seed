@@ -5,15 +5,17 @@
  *   getQuotes             取得慈語目錄。登入者拿到全部，未登入（智慧語錄頁）只拿到一般慈語
  *   onQuoteWritten        慈語有變動時標記目錄需要更新
  *   refreshQuoteCatalog   每 10 分鐘檢查一次，需要時重建目錄
+ *   recordWisdomDraw      智慧語錄頁每抽一次就記一筆（不需登入，不含訪客資訊）
  * 萌芽解憂所
  *   askQuotes             用 RAG 挑出最合適的仙佛慈語，並存進歷史紀錄
  *   getAiHistory          讀取自己的歷史紀錄
  *   clearAiHistory        清除自己的歷史紀錄
  * 管理後台
  *   saveEvent / deleteEvent / reorderEvents   近期活動
+ *   getWisdomDraws        最近 7 天智慧語錄被抽到的語錄
  *
  * Gemini API 金鑰只存在 Firebase Secret Manager（GEMINI_API_KEY），不會出現在前端程式碼或 git 裡。
- * quote_catalog、ai_chats 沒有開放給前端，只能透過這裡的函式存取。
+ * quote_catalog、ai_chats、wisdom_draws 沒有開放給前端，只能透過這裡的函式存取。
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -36,6 +38,7 @@ import {
 import { loadCatalog, metaRef, needsRebuild, rebuildCatalog } from './catalog.js';
 import { requireAdmin } from './admin.js';
 import { parseEventInput } from './events.js';
+import { createRateLimiter, listRecentDraws, recordDraw } from './wisdomDraws.js';
 
 initializeApp();
 const db = getFirestore();
@@ -102,6 +105,18 @@ export const getQuotes = onCall(async (request) => {
   // 智慧語錄頁不需要登入，只提供一般慈語（等同非道親）
   const visible = request.auth ? quotes : quotes.filter((q) => q.type === 'non_Taoqin');
   return { quotes: visible.map(toPublicQuote) };
+});
+
+// 活動現場很多人會共用同一個 WiFi（同一個 IP），所以上限放得很寬，只擋惡意灌資料
+const allowDraw = createRateLimiter(300);
+
+/** 智慧語錄頁抽一次就呼叫一次。不需要登入，所以只接受目錄裡真的存在的一般慈語 */
+export const recordWisdomDraw = onCall(async (request) => {
+  if (!allowDraw(request.rawRequest.ip)) throw new HttpsError('resource-exhausted', '請稍後再試');
+  const quote = (await getCatalog()).byId.get(request.data?.quoteId);
+  if (quote?.type !== 'non_Taoqin') throw new HttpsError('invalid-argument', '找不到這則語錄');
+  await recordDraw(db, quote.id);
+  return { ok: true };
 });
 
 /** 慈語被新增、修改或刪除時，只標記「需要更新」，由排程統一重建，避免大量上傳時重建好幾百次 */
@@ -356,4 +371,18 @@ export const reorderEvents = onCall(async (request) => {
   });
   await batch.commit();
   return { ok: true };
+});
+
+// ───────────── 管理後台：智慧語錄 ─────────────
+
+/** 最近 7 天的抽籤紀錄；語錄內容另外放在 quotes，同一則被抽很多次也只傳一份 */
+export const getWisdomDraws = onCall(async (request) => {
+  requireAdmin(request);
+  const [days, { byId }] = await Promise.all([listRecentDraws(db), getCatalog()]);
+  const ids = new Set(days.flatMap((day) => day.draws.map((draw) => draw.id)));
+  return {
+    days,
+    // 已經從資料庫刪除的語錄不會出現在這裡，由前端標示
+    quotes: [...ids].map((id) => byId.get(id)).filter(Boolean).map(toPublicQuote),
+  };
 });

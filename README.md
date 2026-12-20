@@ -49,6 +49,7 @@ src/
 | `ai_chats/{uid}` | 萌芽解憂所的問答紀錄，每人一份文件，只存慈語 id（只有 Cloud Function 能讀寫） |
 | `users/{uid}/journal/{YYYY-MM-DD}` | 心田：每天的心情與省思，欄位：`date`、`emotion`、`drawing`、`reflection`、`promptText`、`isPublic`、`authorName`（只有本人能寫；`isPublic` 為 true 的登入者都能讀，其餘只有本人能讀） |
 | `reflection_prompts` | 心田的引導題目，欄位：`text`、`order`（登入者可讀，只有管理員能改） |
+| `wisdom_draws/{YYYY-MM-DD}` | 智慧語錄每天被抽到的語錄，只有慈語 id 與時間，不含訪客資訊（只有 Cloud Function 能讀寫） |
 | `quote_embeddings` | 舊版的慈語向量，已由 `quote_catalog` 取代；確認一切正常後可以刪除 |
 
 ## 本機開發
@@ -107,7 +108,7 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 - 新增、編輯、刪除「近期活動」，可預覽前台的樣子；海報可直接貼 Google 雲端硬碟分享連結。
   活動透過 Cloud Function（`saveEvent` / `deleteEvent`）寫入並檢查管理員身分，不需要修改 Firestore 規則。
   原本的 `uploadEvents.cjs` 仍可使用
-- 「語錄 QR」分頁：智慧語錄頁的 QR Code，可下載 PNG（1024×1024）印在海報上
+- 「語錄」分頁：智慧語錄頁的 QR Code，可下載 PNG（1024×1024）印在海報上；下方列出最近 7 天任何人抽到的語錄與時間
 - 前端只負責決定要不要顯示介面（`src/config/admin.js`，存的是管理員 Email 的 SHA-256）；
   真正阻擋非管理員修改的是 Firestore 規則
 - Firestore 規則放在專案根目錄的 `firestore.rules`。因為含有管理員 Email，**此檔不進版控**，
@@ -136,11 +137,12 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 
 ## 智慧語錄（不需登入）
 
-網址：<https://ntustcdvc1979.github.io/ntustcdvc-seed/wisdom.html>（QR Code 在管理後台的「語錄 QR」分頁）
+網址：<https://ntustcdvc1979.github.io/ntustcdvc-seed/wisdom.html>（QR Code 在管理後台的「語錄」分頁）
 
 - 只有抽仙佛慈語一個功能，**不需要 Google 登入**，所以在 LINE 掃 QR Code 打開也能直接用
 - 身分等同非道親：後端（`getQuotes`）對未登入的請求只回傳一般慈語（`non_Taoqin`）
 - 獨立的進入點（`wisdom.html` → `src/wisdom/`），不載入登入與 Firestore，頁面很輕，也不花任何 Firestore 讀取次數
+- 每抽一次會匿名記一筆（`recordWisdomDraw`，一次寫入），給後台看最近 7 天抽到的語錄
 
 ## Firestore 讀取次數
 
