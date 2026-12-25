@@ -144,6 +144,12 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 
 每天 **💧 澆水**（領取慈語）＋ **🌾 寫心田**，兩件都完成算一天，累積連續完成天數。
 
+開放給所有登入的使用者。開放範圍由 `src/config/growthChallenge.js` 的 `GROWTH_CHALLENGE_ROLLOUT` 和
+`functions/growthChallenge.js` 的 `ROLLOUT` 控制（兩邊要一起改）：`'admin'` 只有管理員，`'all'` 全部開放。
+
+**只有自己在網頁上按下「加入挑戰」的人才會收到推播和 Gmail**：推播代碼只在加入（或已加入後在設定裡打開推播）時才會存下來，
+提醒也只發給 `growth_challenge` 裡的參加者。
+
 - 還沒加入的人，打開網頁會跳出邀請。按「加入挑戰」才算加入，之後不再詢問；按「下次再說」，下次打開網頁會再問
 - 加入時可以分別選要不要「🔔 推播通知」和「✉️ Gmail」（預設都要），選了推播才會詢問通知權限；
   加入後會**傳一則推播到這台裝置、寄一封說明信到登入的 Gmail**（沒選的就不會發）

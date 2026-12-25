@@ -21,7 +21,7 @@ export const COLLECTION = 'growth_challenge';
  *   'admin' — 只有管理員看得到、能加入（測試中）
  *   'all'   — 所有登入的使用者
  */
-export const ROLLOUT = 'admin';
+export const ROLLOUT = 'all';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
