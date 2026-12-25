@@ -93,6 +93,38 @@ export async function queueMail(db, { to, uid, subject, text, html, kind }) {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+const button = (label) => `<p><a href="${SITE_URL}" style="display:inline-block;background:#bad32d;color:#fff;font-weight:bold;padding:10px 20px;border-radius:12px;text-decoration:none">${escapeHtml(label)}</a></p>`;
+
+/** 一行一段的信件內容；{ button: '文字' } 會變成連到網站的按鈕 */
+function renderMail(lines) {
+  const text = lines.map((l) => (typeof l === 'string' ? l : `${l.button}：${SITE_URL}`)).join('\n');
+  const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.8;color:#1a1a1a">${
+    lines.map((l) => (typeof l === 'string' ? escapeHtml(l) : button(l.button))).join('<br>')
+  }</div>`;
+  return { text, html };
+}
+
+/**
+ * 每天的提醒信（內容與推播相同）
+ * @param {{ title: string, body: string, left: string[] }} reminder
+ */
+export function challengeReminderMail(name, reminder) {
+  const goWater = reminder.left.some((t) => t.includes('澆水'));
+  return {
+    subject: reminder.title,
+    ...renderMail([
+      `${name} 你好：`,
+      '',
+      reminder.body,
+      '',
+      { button: goWater ? '💧 現在就去澆水' : '🌾 現在就去寫心田' },
+      '',
+      '不想收到這封信，可以在網站的「⚙️ 設定 → 寒假挑戰通知」關掉 Gmail。',
+      '崇德心靈種子',
+    ]),
+  };
+}
+
 /** 加入寒假成長挑戰的歡迎信 */
 export function challengeWelcomeMail(name) {
   const subject = '🌱 歡迎加入寒假成長挑戰！';
@@ -108,13 +140,9 @@ export function challengeWelcomeMail(name) {
     '連續完成的天數會顯示在排行榜的「寒假挑戰」，中斷了就從 1 重新開始。',
     '今天還沒完成也不會馬上歸零，隔天補上就能延續。',
     '',
-    `現在就去澆水：${SITE_URL}`,
+    { button: '💧 現在就去澆水' },
     '',
     '崇德心靈種子',
   ];
-  const text = lines.join('\n');
-  const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.8;color:#1a1a1a">${
-    lines.map((l) => (l.startsWith('現在就去') ? `<p><a href="${SITE_URL}" style="display:inline-block;background:#bad32d;color:#fff;font-weight:bold;padding:10px 20px;border-radius:12px;text-decoration:none">💧 現在就去澆水</a></p>` : escapeHtml(l))).join('<br>')
-  }</div>`;
-  return { subject, text, html };
+  return { subject, ...renderMail(lines) };
 }

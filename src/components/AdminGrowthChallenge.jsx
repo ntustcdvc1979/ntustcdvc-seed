@@ -20,8 +20,8 @@ export default function AdminGrowthChallenge() {
   const [removing, setRemoving] = useState(null); // 要移除的人
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [lastReminder, setLastReminder] = useState(null);
-  const [confirmSend, setConfirmSend] = useState(false);
+  const [lastReminder, setLastReminder] = useState({}); // { morning?, evening? }
+  const [confirmSend, setConfirmSend] = useState(null); // 'morning' | 'evening'
 
   useEffect(() => {
     let isMounted = true;
@@ -29,7 +29,7 @@ export default function AdminGrowthChallenge() {
       .then((data) => {
         if (!isMounted) return;
         setList([...data.challengers].sort((a, b) => b.streak - a.streak || b.best - a.best || a.joinedAt - b.joinedAt));
-        setLastReminder(data.lastReminder);
+        setLastReminder(data.lastReminder ?? {});
         setStatus('ready');
       })
       .catch((err) => {
@@ -64,8 +64,9 @@ export default function AdminGrowthChallenge() {
     setBusy(true);
     setError(null);
     try {
-      setLastReminder(await sendChallengeReminderNow());
-      setConfirmSend(false);
+      const { slot, ...summary } = await sendChallengeReminderNow(confirmSend);
+      setLastReminder((prev) => ({ ...prev, [slot]: summary }));
+      setConfirmSend(null);
     } catch (err) {
       console.error('發送提醒失敗:', err);
       setError('發送提醒失敗，請再試一次');
@@ -96,7 +97,7 @@ export default function AdminGrowthChallenge() {
         {GROWTH_CHALLENGE_ROLLOUT === 'admin' && '目前只開放給管理員測試（src/config/growthChallenge.js）。'}
       </p>
 
-      <ReminderCard lastReminder={lastReminder} onSendNow={() => setConfirmSend(true)} />
+      <ReminderCard lastReminder={lastReminder} onSendNow={setConfirmSend} />
 
       {error && (
         <p role="alert" className="mb-4 text-sm font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-2xl px-4 py-2.5">{error}</p>
@@ -114,12 +115,12 @@ export default function AdminGrowthChallenge() {
 
       {confirmSend && (
         <ConfirmDialog
-          title="立即發送提醒？"
-          message="會推播給所有今天還沒完成、而且設定裡有開推播的參加者，內容和每天早上 9 點的提醒一樣。"
+          title={`立即發送${SLOT_LABEL[confirmSend]}的提醒？`}
+          message={`會用推播和 Gmail 提醒所有今天還沒完成的參加者（照各自的通知設定），內容和${SLOT_LABEL[confirmSend]} 9 點的一樣。`}
           confirmLabel="發送"
           busy={busy}
           onConfirm={sendNow}
-          onCancel={() => setConfirmSend(false)}
+          onCancel={() => setConfirmSend(null)}
         />
       )}
 
@@ -137,32 +138,46 @@ export default function AdminGrowthChallenge() {
   );
 }
 
-/** 每日提醒：說明與最近一次發送結果 */
+const SLOT_LABEL = { morning: '早上', evening: '晚上' };
+
+/** 每日提醒：早上、晚上各一行，顯示最近一次發送結果與「立即發送」 */
 function ReminderCard({ lastReminder, onSendNow }) {
   return (
-    <div className="mb-4 p-3 rounded-2xl border-2 border-black flex items-center gap-3" style={{ backgroundColor: theme.bg }}>
-      <span className="text-2xl" aria-hidden="true">⏰</span>
-      <div className="min-w-0 flex-1 text-xs font-bold leading-relaxed" style={{ color: theme.muted }}>
-        <p className="font-black text-sm" style={{ color: theme.dark }}>每天早上 9:00 推播提醒</p>
-        <p>只發給今天還沒完成、設定裡有開推播的人</p>
-        {lastReminder ? (
-          <p>
-            上次 {formatDate(lastReminder.at)}{lastReminder.trigger === 'admin' ? '（手動）' : ''}：
-            提醒 {lastReminder.reminded} 人，送達 {lastReminder.devicesSent} 台裝置
-            {lastReminder.devicesFailed > 0 && `，${lastReminder.devicesFailed} 台失敗`}
-          </p>
-        ) : (
-          <p>還沒發送過</p>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onSendNow}
-        className="shrink-0 cursor-pointer px-3 py-1.5 rounded-xl border-2 border-black bg-white font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all"
-        style={{ color: theme.dark }}
-      >
-        立即發送
-      </button>
+    <div className="mb-4 p-3 rounded-2xl border-2 border-black" style={{ backgroundColor: theme.bg }}>
+      <p className="font-black text-sm" style={{ color: theme.dark }}>⏰ 每天 9:00、21:00 提醒</p>
+      <p className="text-xs font-bold mb-2" style={{ color: theme.muted }}>
+        用推播和 Gmail 提醒今天還沒完成的人（照各自的通知設定）；晚上只提醒還差哪一件
+      </p>
+      <ul className="space-y-2">
+        {[{ slot: 'morning', icon: '☀️', time: '早上 9:00' }, { slot: 'evening', icon: '🌙', time: '晚上 21:00' }].map(({ slot, icon, time }) => {
+          const last = lastReminder[slot];
+          return (
+            <li key={slot} className="flex items-center gap-2.5 bg-white border-2 border-black rounded-xl px-3 py-2">
+              <span aria-hidden="true">{icon}</span>
+              <div className="min-w-0 flex-1 text-xs font-bold leading-relaxed" style={{ color: theme.muted }}>
+                <p className="font-black" style={{ color: theme.dark }}>{time}</p>
+                {last ? (
+                  <p>
+                    上次 {formatDate(last.at)}{last.trigger === 'admin' ? '（手動）' : ''}：提醒 {last.reminded} 人，
+                    推播 {last.devicesSent} 台{last.devicesFailed > 0 && `（${last.devicesFailed} 台失敗）`}，
+                    寄信 {last.emailsQueued ?? 0} 封
+                  </p>
+                ) : (
+                  <p>還沒發送過</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => onSendNow(slot)}
+                className="shrink-0 cursor-pointer px-2.5 py-1.5 rounded-xl border-2 border-black bg-white font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all"
+                style={{ color: theme.dark }}
+              >
+                立即發送
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

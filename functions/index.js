@@ -16,7 +16,7 @@
  * 寒假成長挑戰
  *   joinGrowthChallenge        加入挑戰，並發送推播與歡迎信
  *   onUserWrittenForChallenge  使用者澆水 / 寫心田時，更新連續完成天數
- *   sendDailyChallengeReminder 每天早上 9 點（台灣時間）推播提醒還沒完成的參加者
+ *   sendDailyChallengeReminder 每天早上 9 點、晚上 9 點（台灣時間）用推播與 Gmail 提醒還沒完成的參加者
  *   sendChallengeReminderNow   管理後台：立刻發送一次提醒（測試用）
  *   listGrowthChallengers / removeGrowthChallenger   管理後台：參加名單
  *   sendQueuedMail             寄出 mail_queue 裡的信（Gmail）
@@ -28,6 +28,7 @@
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
@@ -58,10 +59,12 @@ import {
   notifyPrefs,
   parseNotifyPrefs,
   reminderFor,
+  reminderSlot,
   applyUpdate,
   todayKey,
 } from './growthChallenge.js';
 import {
+  challengeReminderMail,
   challengeWelcomeMail,
   isPushToken,
   queueMail,
@@ -523,46 +526,95 @@ export const onUserWrittenForChallenge = onDocumentWritten('users/{uid}', async 
 
 const reminderStatusRef = () => db.collection('job_status').doc('challengeReminder');
 
+// Firebase Auth 一次最多查 100 位使用者
+const AUTH_LOOKUP_LIMIT = 100;
+
 /**
- * 推播提醒所有還沒完成今天挑戰、而且設定裡有開推播的參加者，結果記在 job_status/challengeReminder。
- * @param {'schedule'|'admin'} trigger
+ * 參加者登入用的 Google 帳戶 Email（已驗證的才算）。
+ * 不用 users 文件裡的 email：那個欄位本人改得到，改成別人的信箱就能讓提醒寄給別人。
+ * @returns {Promise<Map<string, string>>} uid → Email
  */
-async function sendChallengeReminders(trigger) {
+async function verifiedEmails(uids) {
+  const emails = new Map();
+  for (let i = 0; i < uids.length; i += AUTH_LOOKUP_LIMIT) {
+    const { users } = await getAuth().getUsers(uids.slice(i, i + AUTH_LOOKUP_LIMIT).map((uid) => ({ uid })));
+    users.forEach((u) => { if (u.email && u.emailVerified) emails.set(u.uid, u.email); });
+  }
+  return emails;
+}
+
+/**
+ * 提醒所有今天還沒完成的參加者：設定裡有開推播的發推播、有開 Gmail 的寄信。
+ * 結果依早上 / 晚上分開記在 job_status/challengeReminder。
+ * @param {'schedule'|'admin'} trigger
+ * @param {'morning'|'evening'} slot
+ */
+async function sendChallengeReminders(trigger, slot) {
   const now = Date.now();
   const snap = await db.collection(CHALLENGE).get();
-  const items = [];
+  const pushItems = [];
+  const mails = [];
+  let reminded = 0;
+
   if (!snap.empty) {
-    const users = await db.getAll(...snap.docs.map((d) => db.collection('users').doc(d.id)));
+    const uids = snap.docs.map((d) => d.id);
+    const [users, emails] = await Promise.all([
+      db.getAll(...uids.map((uid) => db.collection('users').doc(uid))),
+      verifiedEmails(uids),
+    ]);
     snap.docs.forEach((d, i) => {
-      if (!notifyPrefs(users[i].data()).push) return;
-      const message = reminderFor(d.data(), now);
-      if (message) items.push({ uid: d.id, ...message });
+      const data = d.data();
+      const reminder = reminderFor(data, now, slot);
+      if (!reminder) return;
+      const prefs = notifyPrefs(users[i].data());
+      if (prefs.push) pushItems.push({ uid: d.id, title: reminder.title, body: reminder.body });
+      const email = emails.get(d.id);
+      if (prefs.email && email) {
+        mails.push({ to: email, uid: d.id, kind: 'challenge-reminder', ...challengeReminderMail(users[i].data()?.name || data.name, reminder) });
+      }
+      if (prefs.push || (prefs.email && email)) reminded += 1;
     });
   }
-  const { sent, failed } = await sendPushBatch(db, items);
-  const summary = { at: now, trigger, participants: snap.size, reminded: items.length, devicesSent: sent, devicesFailed: failed };
-  await reminderStatusRef().set(summary);
-  return summary;
+
+  const [{ sent, failed }] = await Promise.all([
+    sendPushBatch(db, pushItems),
+    Promise.all(mails.map((mail) => queueMail(db, mail))),
+  ]);
+  const summary = {
+    at: now,
+    trigger,
+    participants: snap.size,
+    reminded,
+    devicesSent: sent,
+    devicesFailed: failed,
+    emailsQueued: mails.length,
+  };
+  await reminderStatusRef().set({ [slot]: summary }, { merge: true });
+  return { slot, ...summary };
 }
 
 export const sendDailyChallengeReminder = onSchedule(
-  { schedule: '0 9 * * *', timeZone: 'Asia/Taipei', timeoutSeconds: 300 },
+  { schedule: '0 9,21 * * *', timeZone: 'Asia/Taipei', timeoutSeconds: 300 },
   async () => {
-    logger.info('寒假挑戰每日提醒已發送', await sendChallengeReminders('schedule'));
+    const slot = reminderSlot();
+    logger.info('寒假挑戰提醒已發送', await sendChallengeReminders('schedule', slot));
   },
 );
 
-/** 管理後台：不用等到早上 9 點，立刻發送一次（內容與每日提醒相同） */
+/** 管理後台：不用等到 9 點，立刻發送一次早上（morning）或晚上（evening）的提醒 */
 export const sendChallengeReminderNow = onCall(async (request) => {
   requireAdmin(request);
-  return sendChallengeReminders('admin');
+  const slot = ['morning', 'evening'].includes(request.data?.slot) ? request.data.slot : reminderSlot();
+  return sendChallengeReminders('admin', slot);
 });
 
 /** 管理後台：參加挑戰的名單（含 Email、通知裝置數、歡迎信寄送狀態） */
 export const listGrowthChallengers = onCall(async (request) => {
   requireAdmin(request);
   const [snap, reminderSnap] = await Promise.all([db.collection(CHALLENGE).get(), reminderStatusRef().get()]);
-  const lastReminder = reminderSnap.data() ?? null;
+  // 舊版只有早上一次、欄位直接放在文件上，當作早上的結果
+  const { morning, evening, ...legacy } = reminderSnap.data() ?? {};
+  const lastReminder = { morning: morning ?? (legacy.at ? legacy : null), evening: evening ?? null };
   if (snap.empty) return { today: todayKey(), challengers: [], lastReminder };
 
   const uids = snap.docs.map((d) => d.id);
@@ -620,7 +672,9 @@ export const sendQueuedMail = !MAIL_ENABLED ? undefined : onDocumentCreated(
     if (!mail || mail.status !== 'pending') return;
     try {
       await sendMail({ user: GMAIL_USER.value(), pass: GMAIL_APP_PASSWORD.value() }, mail);
-      await event.data.ref.update({ status: 'sent', sentAt: Date.now() });
+      // 每天的提醒信寄出就刪掉，佇列才不會越堆越多；寄失敗的留著方便查原因
+      if (mail.kind === 'challenge-reminder') await event.data.ref.delete();
+      else await event.data.ref.update({ status: 'sent', sentAt: Date.now() });
     } catch (err) {
       logger.error('寄信失敗', { id: event.params.id, error: err.message });
       await event.data.ref.update({ status: 'failed', error: String(err.message).slice(0, 300) });

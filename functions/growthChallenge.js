@@ -72,24 +72,38 @@ export function currentStreak(doc, now = Date.now()) {
   return doc.lastCompleteDate === today || doc.lastCompleteDate === prevDayKey(today) ? (doc.streak ?? 0) : 0;
 }
 
+const taipeiHour = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', hour: 'numeric', hourCycle: 'h23' });
+
+/** 早上 9 點那次是 'morning'，晚上 9 點那次是 'evening'（以台灣時間下午 3 點為界） */
+export const reminderSlot = (now = Date.now()) => (Number(taipeiHour.format(now)) < 15 ? 'morning' : 'evening');
+
 /**
- * 每天早上的提醒內容；今天兩件都已經完成的人不提醒（回傳 null）。
- * @returns {{ title: string, body: string } | null}
+ * 提醒內容；今天兩件都已經完成的人不提醒（回傳 null）。
+ * 早上提醒今天的挑戰，晚上只提醒還沒做的那一件。
+ * @param {'morning'|'evening'} slot
+ * @returns {{ title: string, body: string, left: string[] } | null}
  */
-export function reminderFor(doc, now = Date.now()) {
+export function reminderFor(doc, now = Date.now(), slot = reminderSlot(now)) {
   const today = doc.days?.[dayKey(now)] ?? {};
   const left = [!today.water && '💧 澆水', !today.journal && '🌾 寫心田'].filter(Boolean);
   if (left.length === 0) return null;
 
   const streak = currentStreak(doc, now);
   const restarting = streak === 0 && (doc.best ?? 0) > 0;
-  const title = streak > 0 ? `🔥 早安！今天完成就連續 ${streak + 1} 天`
-    : restarting ? '🌱 早安！今天重新出發' : '🌱 早安！寒假成長挑戰開始囉';
-  let body = `今天還差 ${left.join('、')}`;
-  if (restarting) body += `，最高紀錄是 ${doc.best} 天，再挑戰一次吧！`;
-  else if (streak === 0) body += '，完成就是第 1 天！';
-  else body += '，一起保持下去！';
-  return { title, body };
+  const todo = `今天還差 ${left.join('、')}`;
+
+  if (slot === 'evening') {
+    if (streak > 0) {
+      const title = left.length === 1 ? `🌙 還差一步，今天完成就連續 ${streak + 1} 天` : `🌙 今天完成就連續 ${streak + 1} 天`;
+      return { title, body: `${todo}，睡前完成就不會中斷喔！`, left };
+    }
+    if (restarting) return { title: '🌙 今晚重新出發', body: `${todo}，完成就是新的第 1 天！最高紀錄是 ${doc.best} 天`, left };
+    return { title: '🌙 今天的挑戰還沒完成', body: `${todo}，睡前完成就是第 1 天！`, left };
+  }
+
+  if (streak > 0) return { title: `🔥 早安！今天完成就連續 ${streak + 1} 天`, body: `${todo}，一起保持下去！`, left };
+  if (restarting) return { title: '🌱 早安！今天重新出發', body: `${todo}，最高紀錄是 ${doc.best} 天，再挑戰一次吧！`, left };
+  return { title: '🌱 早安！寒假成長挑戰開始囉', body: `${todo}，完成就是第 1 天！`, left };
 }
 
 /**

@@ -63,11 +63,12 @@ export async function fetchGrowthChallengers() {
 }
 
 /**
- * 管理後台：立刻發送一次每日提醒（內容和早上 9 點的一樣）
- * @returns {Promise<{ at: number, participants: number, reminded: number, devicesSent: number, devicesFailed: number }>}
+ * 管理後台：立刻發送一次提醒（推播＋Gmail，內容和 9 點的一樣）
+ * @param {'morning'|'evening'} slot 早上或晚上的版本
+ * @returns {Promise<{ slot: string, at: number, participants: number, reminded: number, devicesSent: number, devicesFailed: number, emailsQueued: number }>}
  */
-export async function sendChallengeReminderNow() {
-  const { data } = await callable('sendChallengeReminderNow')();
+export async function sendChallengeReminderNow(slot) {
+  const { data } = await callable('sendChallengeReminderNow')({ slot });
   return data;
 }
 
