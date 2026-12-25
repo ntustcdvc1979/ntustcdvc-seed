@@ -16,6 +16,8 @@
  * 寒假成長挑戰
  *   joinGrowthChallenge        加入挑戰，並發送推播與歡迎信
  *   onUserWrittenForChallenge  使用者澆水 / 寫心田時，更新連續完成天數
+ *   sendDailyChallengeReminder 每天早上 9 點（台灣時間）推播提醒還沒完成的參加者
+ *   sendChallengeReminderNow   管理後台：立刻發送一次提醒（測試用）
  *   listGrowthChallengers / removeGrowthChallenger   管理後台：參加名單
  *   sendQueuedMail             寄出 mail_queue 裡的信（Gmail）
  *
@@ -55,6 +57,7 @@ import {
   markTask,
   notifyPrefs,
   parseNotifyPrefs,
+  reminderFor,
   applyUpdate,
   todayKey,
 } from './growthChallenge.js';
@@ -64,6 +67,7 @@ import {
   queueMail,
   removePushTokens,
   savePushToken,
+  sendPushBatch,
   sendPushToUser,
 } from './notify.js';
 import { sendMail } from './mail.js';
@@ -517,11 +521,49 @@ export const onUserWrittenForChallenge = onDocumentWritten('users/{uid}', async 
   });
 });
 
+const reminderStatusRef = () => db.collection('job_status').doc('challengeReminder');
+
+/**
+ * 推播提醒所有還沒完成今天挑戰、而且設定裡有開推播的參加者，結果記在 job_status/challengeReminder。
+ * @param {'schedule'|'admin'} trigger
+ */
+async function sendChallengeReminders(trigger) {
+  const now = Date.now();
+  const snap = await db.collection(CHALLENGE).get();
+  const items = [];
+  if (!snap.empty) {
+    const users = await db.getAll(...snap.docs.map((d) => db.collection('users').doc(d.id)));
+    snap.docs.forEach((d, i) => {
+      if (!notifyPrefs(users[i].data()).push) return;
+      const message = reminderFor(d.data(), now);
+      if (message) items.push({ uid: d.id, ...message });
+    });
+  }
+  const { sent, failed } = await sendPushBatch(db, items);
+  const summary = { at: now, trigger, participants: snap.size, reminded: items.length, devicesSent: sent, devicesFailed: failed };
+  await reminderStatusRef().set(summary);
+  return summary;
+}
+
+export const sendDailyChallengeReminder = onSchedule(
+  { schedule: '0 9 * * *', timeZone: 'Asia/Taipei', timeoutSeconds: 300 },
+  async () => {
+    logger.info('寒假挑戰每日提醒已發送', await sendChallengeReminders('schedule'));
+  },
+);
+
+/** 管理後台：不用等到早上 9 點，立刻發送一次（內容與每日提醒相同） */
+export const sendChallengeReminderNow = onCall(async (request) => {
+  requireAdmin(request);
+  return sendChallengeReminders('admin');
+});
+
 /** 管理後台：參加挑戰的名單（含 Email、通知裝置數、歡迎信寄送狀態） */
 export const listGrowthChallengers = onCall(async (request) => {
   requireAdmin(request);
-  const snap = await db.collection(CHALLENGE).get();
-  if (snap.empty) return { today: todayKey(), challengers: [] };
+  const [snap, reminderSnap] = await Promise.all([db.collection(CHALLENGE).get(), reminderStatusRef().get()]);
+  const lastReminder = reminderSnap.data() ?? null;
+  if (snap.empty) return { today: todayKey(), challengers: [], lastReminder };
 
   const uids = snap.docs.map((d) => d.id);
   const [users, tokens, mails] = await Promise.all([
@@ -550,7 +592,7 @@ export const listGrowthChallengers = onCall(async (request) => {
       mailError: mail?.error ?? null,
     };
   });
-  return { today, challengers };
+  return { today, challengers, lastReminder };
 });
 
 /** 管理後台：把某人移出挑戰（測試加入流程用），連同推播代碼一起刪除 */

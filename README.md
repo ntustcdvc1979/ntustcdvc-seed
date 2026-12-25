@@ -52,6 +52,7 @@ src/
 | `wisdom_draws/{YYYY-MM-DD}` | 智慧語錄每天被抽到的語錄，只有慈語 id 與時間，不含訪客資訊（只有 Cloud Function 能讀寫） |
 | `growth_challenge/{uid}` | 寒假成長挑戰的進度，欄位：`name`、`joinedAt`、`days`（每天的 `water` / `journal`）、`streak`、`best`、`lastCompleteDate`（登入者可讀，只有 Cloud Function 能寫） |
 | `push_tokens/{uid}` | 推播通知的裝置代碼 `tokens`（只有 Cloud Function 能讀寫） |
+| `job_status/challengeReminder` | 最近一次寒假挑戰提醒的發送結果（只有 Cloud Function 能讀寫） |
 | `mail_queue` | 待寄出的 Email，寄出後 `status` 變成 `sent` 或 `failed`（只有 Cloud Function 能讀寫） |
 | `quote_embeddings` | 舊版的慈語向量，已由 `quote_catalog` 取代；確認一切正常後可以刪除 |
 
@@ -152,7 +153,10 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
   已加入但這台裝置沒開通知的人，可以在這裡按「🔔 開啟通知」
 - 今天還沒完成不會馬上歸零，最後完成日是昨天也還算連續；只有當天寫的心田才算數（補寫過去的日子不算）
 - 進度由 Cloud Function（`onUserWrittenForChallenge`）根據 `users` 的 `lastCheckIn`、`lastJournalDate` 自動更新，前端改不了天數
-- 管理後台的「🔥 挑戰」分頁：參加名單、Email、連續天數、通知裝置數、說明信寄送狀態，可以把人移出（測試加入流程用）
+- **每天早上 9:00（台灣時間）推播提醒**（`sendDailyChallengeReminder`）：只發給今天還沒完成、設定裡有開推播的參加者，
+  內容會依各自的連續天數與今天還差哪一件而不同；今天已經完成的人不會收到
+- 管理後台的「🔥 挑戰」分頁：參加名單、Email、連續天數、通知裝置數、說明信寄送狀態，可以把人移出（測試加入流程用）；
+  上方顯示最近一次提醒的結果，「立即發送」可以不等到 9 點直接發一次（`sendChallengeReminderNow`）
 - 開放範圍：`src/config/growthChallenge.js` 與 `functions/growthChallenge.js` 的 `ROLLOUT`，
   `'admin'` 只有管理員看得到，`'all'` 全部開放（**兩邊要一起改**，改完部署網站與 functions）
 

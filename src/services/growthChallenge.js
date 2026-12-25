@@ -62,6 +62,15 @@ export async function fetchGrowthChallengers() {
   return data;
 }
 
+/**
+ * 管理後台：立刻發送一次每日提醒（內容和早上 9 點的一樣）
+ * @returns {Promise<{ at: number, participants: number, reminded: number, devicesSent: number, devicesFailed: number }>}
+ */
+export async function sendChallengeReminderNow() {
+  const { data } = await callable('sendChallengeReminderNow')();
+  return data;
+}
+
 /** 管理後台：把某人移出挑戰 */
 export async function removeGrowthChallenger(uid) {
   await callable('removeGrowthChallenger')({ uid });

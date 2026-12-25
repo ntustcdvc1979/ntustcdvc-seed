@@ -29,27 +29,56 @@ const DEAD_TOKEN_CODES = new Set([
   'messaging/invalid-argument',
 ]);
 
-/**
- * 發送推播給某位使用者的所有裝置，失效的代碼順便清掉。
- * @returns {Promise<number>} 成功送出的裝置數
- */
-export async function sendPushToUser(db, uid, { title, body, link = SITE_URL }) {
-  const tokens = (await tokensRef(db, uid).get()).data()?.tokens ?? [];
-  if (tokens.length === 0) return 0;
+const toMessage = (token, { title, body, link = SITE_URL }) => ({
+  token,
+  webpush: {
+    notification: { title, body, icon: ICON_URL },
+    fcmOptions: { link },
+  },
+  // service worker（public/push-sw.js）也會讀 data，避免不同瀏覽器格式不同
+  data: { title, body, link },
+});
 
-  const { responses } = await getMessaging().sendEachForMulticast({
-    tokens,
-    webpush: {
-      notification: { title, body, icon: ICON_URL },
-      fcmOptions: { link },
-    },
-    // service worker（public/push-sw.js）也會讀 data，避免不同瀏覽器格式不同
-    data: { title, body, link },
+// FCM 一次最多送 500 則
+const FCM_BATCH = 500;
+
+/**
+ * 一次發送很多則推播（每個人可以是不同內容），送到每個人的所有裝置；失效的代碼順便清掉。
+ * @param {Array<{ uid: string, title: string, body: string, link?: string }>} items
+ * @returns {Promise<{ sent: number, failed: number }>} 成功 / 失敗的裝置數
+ */
+export async function sendPushBatch(db, items) {
+  if (items.length === 0) return { sent: 0, failed: 0 };
+  const tokenSnaps = await db.getAll(...items.map((item) => tokensRef(db, item.uid)));
+
+  const messages = [];
+  const owners = [];
+  items.forEach((item, i) => {
+    for (const token of tokenSnaps[i].data()?.tokens ?? []) {
+      messages.push(toMessage(token, item));
+      owners.push({ uid: item.uid, token });
+    }
   });
 
-  const dead = tokens.filter((_, i) => DEAD_TOKEN_CODES.has(responses[i].error?.code));
-  if (dead.length > 0) await tokensRef(db, uid).update({ tokens: FieldValue.arrayRemove(...dead) });
-  return responses.filter((r) => r.success).length;
+  let sent = 0;
+  let failed = 0;
+  const dead = new Map(); // uid → 失效的代碼
+  for (let start = 0; start < messages.length; start += FCM_BATCH) {
+    const { responses } = await getMessaging().sendEach(messages.slice(start, start + FCM_BATCH));
+    responses.forEach((r, j) => {
+      if (r.success) { sent += 1; return; }
+      failed += 1;
+      const { uid, token } = owners[start + j];
+      if (DEAD_TOKEN_CODES.has(r.error?.code)) dead.set(uid, [...(dead.get(uid) ?? []), token]);
+    });
+  }
+  await Promise.all([...dead].map(([uid, tokens]) => tokensRef(db, uid).update({ tokens: FieldValue.arrayRemove(...tokens) })));
+  return { sent, failed };
+}
+
+/** 發送推播給某位使用者的所有裝置，回傳成功送出的裝置數 */
+export async function sendPushToUser(db, uid, message) {
+  return (await sendPushBatch(db, [{ uid, ...message }])).sent;
 }
 
 export async function removePushTokens(db, uid) {

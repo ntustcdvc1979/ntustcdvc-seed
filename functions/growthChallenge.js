@@ -73,6 +73,26 @@ export function currentStreak(doc, now = Date.now()) {
 }
 
 /**
+ * 每天早上的提醒內容；今天兩件都已經完成的人不提醒（回傳 null）。
+ * @returns {{ title: string, body: string } | null}
+ */
+export function reminderFor(doc, now = Date.now()) {
+  const today = doc.days?.[dayKey(now)] ?? {};
+  const left = [!today.water && '💧 澆水', !today.journal && '🌾 寫心田'].filter(Boolean);
+  if (left.length === 0) return null;
+
+  const streak = currentStreak(doc, now);
+  const restarting = streak === 0 && (doc.best ?? 0) > 0;
+  const title = streak > 0 ? `🔥 早安！今天完成就連續 ${streak + 1} 天`
+    : restarting ? '🌱 早安！今天重新出發' : '🌱 早安！寒假成長挑戰開始囉';
+  let body = `今天還差 ${left.join('、')}`;
+  if (restarting) body += `，最高紀錄是 ${doc.best} 天，再挑戰一次吧！`;
+  else if (streak === 0) body += '，完成就是第 1 天！';
+  else body += '，一起保持下去！';
+  return { title, body };
+}
+
+/**
  * 使用者自己選的挑戰通知設定（users/{uid}.challengeNotify），沒設定過就是兩個都要。
  * 推播與 Gmail 分開設定；之後加的提醒也要先看這裡。
  * @returns {{ push: boolean, email: boolean }}

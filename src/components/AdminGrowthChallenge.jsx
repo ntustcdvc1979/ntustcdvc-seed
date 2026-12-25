@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { theme } from '../styles/theme';
 import { GROWTH_CHALLENGE_ROLLOUT } from '../config/growthChallenge';
-import { fetchGrowthChallengers, removeGrowthChallenger, invalidateChallengeBoard } from '../services/growthChallenge';
+import { fetchGrowthChallengers, removeGrowthChallenger, invalidateChallengeBoard, sendChallengeReminderNow } from '../services/growthChallenge';
 import ConfirmDialog from './ConfirmDialog';
 
 const formatDate = (ms) => new Date(ms).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -20,6 +20,8 @@ export default function AdminGrowthChallenge() {
   const [removing, setRemoving] = useState(null); // 要移除的人
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [lastReminder, setLastReminder] = useState(null);
+  const [confirmSend, setConfirmSend] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -27,6 +29,7 @@ export default function AdminGrowthChallenge() {
       .then((data) => {
         if (!isMounted) return;
         setList([...data.challengers].sort((a, b) => b.streak - a.streak || b.best - a.best || a.joinedAt - b.joinedAt));
+        setLastReminder(data.lastReminder);
         setStatus('ready');
       })
       .catch((err) => {
@@ -57,6 +60,20 @@ export default function AdminGrowthChallenge() {
     }
   };
 
+  const sendNow = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setLastReminder(await sendChallengeReminderNow());
+      setConfirmSend(false);
+    } catch (err) {
+      console.error('發送提醒失敗:', err);
+      setError('發送提醒失敗，請再試一次');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const doneToday = list.filter((p) => p.today.water && p.today.journal).length;
 
   return (
@@ -79,6 +96,8 @@ export default function AdminGrowthChallenge() {
         {GROWTH_CHALLENGE_ROLLOUT === 'admin' && '目前只開放給管理員測試（src/config/growthChallenge.js）。'}
       </p>
 
+      <ReminderCard lastReminder={lastReminder} onSendNow={() => setConfirmSend(true)} />
+
       {error && (
         <p role="alert" className="mb-4 text-sm font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-2xl px-4 py-2.5">{error}</p>
       )}
@@ -93,6 +112,17 @@ export default function AdminGrowthChallenge() {
         </ul>
       )}
 
+      {confirmSend && (
+        <ConfirmDialog
+          title="立即發送提醒？"
+          message="會推播給所有今天還沒完成、而且設定裡有開推播的參加者，內容和每天早上 9 點的提醒一樣。"
+          confirmLabel="發送"
+          busy={busy}
+          onConfirm={sendNow}
+          onCancel={() => setConfirmSend(false)}
+        />
+      )}
+
       {removing && (
         <ConfirmDialog
           title="移出挑戰？"
@@ -104,6 +134,36 @@ export default function AdminGrowthChallenge() {
         />
       )}
     </section>
+  );
+}
+
+/** 每日提醒：說明與最近一次發送結果 */
+function ReminderCard({ lastReminder, onSendNow }) {
+  return (
+    <div className="mb-4 p-3 rounded-2xl border-2 border-black flex items-center gap-3" style={{ backgroundColor: theme.bg }}>
+      <span className="text-2xl" aria-hidden="true">⏰</span>
+      <div className="min-w-0 flex-1 text-xs font-bold leading-relaxed" style={{ color: theme.muted }}>
+        <p className="font-black text-sm" style={{ color: theme.dark }}>每天早上 9:00 推播提醒</p>
+        <p>只發給今天還沒完成、設定裡有開推播的人</p>
+        {lastReminder ? (
+          <p>
+            上次 {formatDate(lastReminder.at)}{lastReminder.trigger === 'admin' ? '（手動）' : ''}：
+            提醒 {lastReminder.reminded} 人，送達 {lastReminder.devicesSent} 台裝置
+            {lastReminder.devicesFailed > 0 && `，${lastReminder.devicesFailed} 台失敗`}
+          </p>
+        ) : (
+          <p>還沒發送過</p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onSendNow}
+        className="shrink-0 cursor-pointer px-3 py-1.5 rounded-xl border-2 border-black bg-white font-black text-xs shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all"
+        style={{ color: theme.dark }}
+      >
+        立即發送
+      </button>
+    </div>
   );
 }
 
