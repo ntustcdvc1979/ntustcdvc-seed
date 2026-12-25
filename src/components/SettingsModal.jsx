@@ -3,8 +3,10 @@ import { FaInstagram, FaFacebook, FaLine } from 'react-icons/fa';
 import { db } from '../firebase-config';
 import { doc, updateDoc } from 'firebase/firestore';
 import { auth } from '../firebase-config';
+import ChallengeNotifySettings from './ChallengeNotifySettings';
 
-export default function SettingsModal({ onClose, onSignOut, onOpenAdmin, userData, setUserData }) {
+/** @param {boolean} showChallengeNotify 已加入寒假成長挑戰時，顯示通知設定 */
+export default function SettingsModal({ onClose, onSignOut, onOpenAdmin, userData, setUserData, showChallengeNotify = false }) {
   const [newName, setNewName] = useState(userData?.name || "");
 
   const handleUpdateName = async () => {
@@ -41,13 +43,17 @@ export default function SettingsModal({ onClose, onSignOut, onOpenAdmin, userDat
               />
               <button 
                 onClick={handleUpdateName}
-                className="bg-black text-white px-4 rounded-xl font-black cursor-pointer"
+                className="shrink-0 whitespace-nowrap bg-black text-white px-4 rounded-xl font-black cursor-pointer"
               >
                 儲存
               </button>
             </div>
           </div>
           
+          {showChallengeNotify && (
+            <ChallengeNotifySettings uid={auth.currentUser.uid} userData={userData} setUserData={setUserData} />
+          )}
+
           {/* 社群連結部分 */}
           <div className="flex flex-col items-center gap-4">
             <p className="text-xs font-black uppercase tracking-[0.2em]">追蹤台科大崇德志工社，獲取更多活動資訊</p>

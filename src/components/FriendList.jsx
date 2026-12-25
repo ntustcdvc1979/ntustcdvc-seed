@@ -158,6 +158,7 @@ export default function FriendList({ currentUser, onVisit, onClose, setUserData,
             <ChallengeBoard
               currentUid={auth.currentUser?.uid}
               joined={Boolean(currentUser?.growthChallengeJoinedAt)}
+              wantsPush={currentUser?.challengeNotify?.push !== false}
               myToday={{
                 water: isTodayCheckIn(currentUser?.lastCheckIn),
                 journal: currentUser?.lastJournalDate === getTodayKey(),

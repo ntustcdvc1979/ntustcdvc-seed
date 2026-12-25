@@ -1,4 +1,4 @@
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase-config';
 import { callable } from './functions';
 import { addDays } from '../utils/dateKeys';
@@ -6,11 +6,26 @@ import { addDays } from '../utils/dateKeys';
 /**
  * 加入寒假成長挑戰。已經加入的人再呼叫，只會補存這台裝置的推播代碼。
  * @param {string|null} pushToken
+ * @param {{ push: boolean, email: boolean }} [notify] 使用者選的通知設定
  * @returns {Promise<{ alreadyJoined: boolean, pushed: number, mailQueued: boolean }>}
  */
-export async function joinGrowthChallenge(pushToken) {
-  const { data } = await callable('joinGrowthChallenge')(pushToken ? { pushToken } : {});
+export async function joinGrowthChallenge(pushToken, notify) {
+  const { data } = await callable('joinGrowthChallenge')({ ...(pushToken ? { pushToken } : {}), ...(notify ? { notify } : {}) });
   return data;
+}
+
+/**
+ * 挑戰通知設定（users/{uid}.challengeNotify），沒設定過就是推播、Gmail 都要。
+ * 與 functions/growthChallenge.js 的 notifyPrefs 相同。
+ */
+export const notifyPrefs = (userData) => ({
+  push: userData?.challengeNotify?.push !== false,
+  email: userData?.challengeNotify?.email !== false,
+});
+
+/** 改一項通知設定（'push' 或 'email'） */
+export async function saveNotifyPref(uid, key, value) {
+  await updateDoc(doc(db, 'users', uid), { [`challengeNotify.${key}`]: value });
 }
 
 /** 現在的連續天數：最後完成日是今天或昨天才算（與 functions/growthChallenge.js 的 currentStreak 相同） */

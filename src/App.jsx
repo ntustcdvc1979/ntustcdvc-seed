@@ -710,6 +710,7 @@ function App() {
             onClose={() => setShowSettings(false)}
             onSignOut={() => signOut(auth)}
             onOpenAdmin={isAdmin ? openAdmin : null}
+            showChallengeNotify={canJoinChallenge && hasJoinedChallenge}
           />
         )}
 
@@ -792,7 +793,7 @@ function App() {
         {showChallengeInvite && (
           <Suspense fallback={null}>
             <GrowthChallengeModal
-              onJoined={() => setUserData(prev => ({ ...prev, growthChallengeJoinedAt: Date.now() }))}
+              onJoined={(prefs) => setUserData(prev => ({ ...prev, growthChallengeJoinedAt: Date.now(), challengeNotify: prefs }))}
               onDismiss={dismissChallengeInvite}
               onClose={() => setShowChallengeInvite(false)}
             />

@@ -72,6 +72,24 @@ export function currentStreak(doc, now = Date.now()) {
   return doc.lastCompleteDate === today || doc.lastCompleteDate === prevDayKey(today) ? (doc.streak ?? 0) : 0;
 }
 
+/**
+ * 使用者自己選的挑戰通知設定（users/{uid}.challengeNotify），沒設定過就是兩個都要。
+ * 推播與 Gmail 分開設定；之後加的提醒也要先看這裡。
+ * @returns {{ push: boolean, email: boolean }}
+ */
+export const notifyPrefs = (user) => ({
+  push: user?.challengeNotify?.push !== false,
+  email: user?.challengeNotify?.email !== false,
+});
+
+/** 前端傳來的通知設定：只接受 true / false，其他值當作沒傳 */
+export function parseNotifyPrefs(input) {
+  if (input == null || typeof input !== 'object') return null;
+  const prefs = {};
+  for (const key of ['push', 'email']) if (typeof input[key] === 'boolean') prefs[key] = input[key];
+  return Object.keys(prefs).length ? prefs : null;
+}
+
 /** 把 markTask 的結果套用到記憶體中的文件（'days.日期' 這種欄位路徑也一併處理） */
 export function applyUpdate(doc, update) {
   const next = { ...doc, days: { ...(doc.days ?? {}) } };

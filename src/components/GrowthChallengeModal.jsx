@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { theme } from '../styles/theme';
 import { enablePush, PUSH_REASON_TEXT } from '../services/push';
 import { joinGrowthChallenge, invalidateChallengeBoard } from '../services/growthChallenge';
+import Switch from './Switch';
 
 const TASKS = [
   { icon: '💧', title: '每天澆水', text: '領取一則仙佛慈語' },
@@ -11,24 +12,26 @@ const TASKS = [
 /**
  * 寒假成長挑戰的邀請視窗。
  * 按「加入挑戰」才算加入，之後就不會再跳出；按「下次再說」只會在這次使用期間不再出現。
- * @param {() => void} onJoined 加入成功（主畫面記下來，之後不再邀請）
+ * @param {(prefs: { push: boolean, email: boolean }) => void} onJoined 加入成功（主畫面記下來，之後不再邀請）
  * @param {() => void} onDismiss 下次再說
  * @param {() => void} onClose 加入後關閉
  */
 export default function GrowthChallengeModal({ onJoined, onDismiss, onClose }) {
   const [status, setStatus] = useState('invite'); // invite | joining | joined | error
   const [result, setResult] = useState(null);
+  // 推播、Gmail 各自決定要不要；之後也能在「設定」裡改
+  const [notify, setNotify] = useState({ push: true, email: true });
 
   const join = async () => {
     setStatus('joining');
     // 先問通知權限（iPhone 只允許在按下按鈕的當下詢問），問不到也照樣加入
-    const push = await enablePush();
+    const push = notify.push ? await enablePush() : { token: null, reason: 'off' };
     try {
-      const data = await joinGrowthChallenge(push.token);
+      const data = await joinGrowthChallenge(push.token, notify);
       invalidateChallengeBoard();
       setResult({ ...data, pushReason: push.reason });
       setStatus('joined');
-      onJoined();
+      onJoined(notify);
     } catch (err) {
       console.error('加入挑戰失敗:', err);
       setStatus('error');
@@ -38,12 +41,12 @@ export default function GrowthChallengeModal({ onJoined, onDismiss, onClose }) {
   const joined = status === 'joined';
 
   return (
-    <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-6 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="growth-challenge-title"
-        className="w-full max-w-[360px] rounded-[2.5rem] border-4 border-black p-7 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] animate-in zoom-in-95 duration-300 text-center"
+        className="w-full max-w-[360px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[2.5rem] border-4 border-black p-7 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] animate-in zoom-in-95 duration-300 text-center"
         style={{ backgroundColor: theme.bg }}
       >
         <div className="text-5xl mb-2" aria-hidden="true">{joined ? '🎉' : '🌱'}</div>
@@ -69,9 +72,23 @@ export default function GrowthChallengeModal({ onJoined, onDismiss, onClose }) {
               兩件都完成就算一天，累積 <span className="font-black" style={{ color: theme.soil }}>🔥 連續天數</span>，
               在排行榜和大家一起成長！
             </p>
-            <p className="text-xs font-bold leading-relaxed mb-6" style={{ color: theme.muted }}>
-              加入後會傳通知到這台裝置，並寄一封說明信到你的 Gmail。
-            </p>
+            <div className="mb-5 text-left">
+              <p className="text-xs font-black mb-1.5" style={{ color: theme.muted }}>加入後要通知我（之後可以在 ⚙️ 設定裡改）</p>
+              <div className="bg-white border-2 border-black rounded-2xl divide-y-2 divide-gray-100">
+                {[{ key: 'push', icon: '🔔', label: '推播通知' }, { key: 'email', icon: '✉️', label: 'Gmail' }].map((o) => (
+                  <div key={o.key} className="flex items-center gap-2.5 px-3.5 py-2">
+                    <span aria-hidden="true">{o.icon}</span>
+                    <span className="flex-1 text-sm font-black" style={{ color: theme.dark }}>{o.label}</span>
+                    <Switch
+                      checked={notify[o.key]}
+                      onChange={(v) => setNotify((prev) => ({ ...prev, [o.key]: v }))}
+                      disabled={status === 'joining'}
+                      label={o.label}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {status === 'error' && (
               <p role="alert" className="mb-4 text-sm font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-2xl px-4 py-2.5">
@@ -104,10 +121,14 @@ export default function GrowthChallengeModal({ onJoined, onDismiss, onClose }) {
           <>
             <ul className="space-y-2 mb-6 text-left text-sm font-bold" style={{ color: theme.dark }}>
               <ResultRow ok={result.pushed > 0} icon="🔔">
-                {result.pushed > 0 ? '已傳送通知到這台裝置' : PUSH_REASON_TEXT[result.pushReason] ?? PUSH_REASON_TEXT.error}
+                {result.pushed > 0
+                  ? '已傳送通知到這台裝置'
+                  : !notify.push ? '不接收推播通知（可以在 ⚙️ 設定裡打開）'
+                    : PUSH_REASON_TEXT[result.pushReason] ?? PUSH_REASON_TEXT.error}
               </ResultRow>
               <ResultRow ok={result.mailQueued} icon="✉️">
-                {result.mailQueued ? '說明信正在寄到你的 Gmail' : '這次沒有寄出說明信'}
+                {result.mailQueued ? '說明信正在寄到你的 Gmail'
+                  : !notify.email ? '不接收 Gmail（可以在 ⚙️ 設定裡打開）' : '這次沒有寄出說明信'}
               </ResultRow>
               <ResultRow ok icon="🔥">
                 每天澆水＋寫心田，連續天數會顯示在「排行榜 → 寒假挑戰」

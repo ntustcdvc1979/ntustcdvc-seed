@@ -10,11 +10,12 @@ const MEDALS = ['🥇', '🥈', '🥉'];
  * 排行榜的「寒假挑戰」分頁：參加者各自的連續完成天數。
  * @param {string} currentUid
  * @param {boolean} joined 自己是否已加入
+ * @param {boolean} wantsPush 設定裡有沒有開推播（關掉的人不再提醒開通知）
  * @param {{ water: boolean, journal: boolean }} myToday 自己今天的進度（主畫面的資料，比排行榜快取新）
  * @param {string} keyword 搜尋框的文字（小寫）
  * @param {() => void} onJoin 還沒加入時按「加入挑戰」
  */
-export default function ChallengeBoard({ currentUid, joined, myToday, keyword, onJoin }) {
+export default function ChallengeBoard({ currentUid, joined, wantsPush, myToday, keyword, onJoin }) {
   const [players, setPlayers] = useState([]);
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const today = getTodayKey();
@@ -50,7 +51,7 @@ export default function ChallengeBoard({ currentUid, joined, myToday, keyword, o
       {joined ? (
         <>
           {me && <MyProgress player={me} />}
-          <NotificationSwitch />
+          {wantsPush && <NotificationSwitch />}
         </>
       ) : (
         <div className="p-4 border-2 border-black rounded-2xl text-center" style={{ backgroundColor: theme.bg }}>

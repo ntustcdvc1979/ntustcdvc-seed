@@ -53,6 +53,8 @@ import {
   initialProgress,
   isCountableDay,
   markTask,
+  notifyPrefs,
+  parseNotifyPrefs,
   applyUpdate,
   todayKey,
 } from './growthChallenge.js';
@@ -430,24 +432,27 @@ function requireChallengeAccess(request) {
 }
 
 /**
- * 加入挑戰。前端在使用者按下「加入挑戰」時呼叫，可以順便帶上這台裝置的推播代碼。
+ * 加入挑戰。前端在使用者按下「加入挑戰」時呼叫，可以順便帶上這台裝置的推播代碼，
+ * 以及使用者選的通知設定 notify: { push, email }（不想收的就不會發）。
  * 已經加入過的人再呼叫，只會補存推播代碼，不會重複寄信。
  */
 export const joinGrowthChallenge = onCall(async (request) => {
   const uid = requireChallengeAccess(request);
   const pushToken = request.data?.pushToken;
   if (pushToken != null && !isPushToken(pushToken)) throw new HttpsError('invalid-argument', '推播代碼不正確');
+  const chosenPrefs = parseNotifyPrefs(request.data?.notify);
 
   const userRef = db.collection('users').doc(uid);
   const now = Date.now();
-  const { joined, name } = await db.runTransaction(async (tx) => {
+  const { joined, name, prefs } = await db.runTransaction(async (tx) => {
     const [userSnap, challengeSnap] = await Promise.all([tx.get(userRef), tx.get(challengeRef(uid))]);
     const user = userSnap.data() ?? {};
     const name = user.name || request.auth.token.name || '種子主人';
-    if (challengeSnap.exists) return { joined: false, name };
+    const prefs = notifyPrefs({ challengeNotify: { ...user.challengeNotify, ...chosenPrefs } });
+    if (challengeSnap.exists) return { joined: false, name, prefs };
     tx.set(challengeRef(uid), { name, joinedAt: now, ...initialProgress(user, now) });
-    tx.set(userRef, { growthChallengeJoinedAt: now }, { merge: true });
-    return { joined: true, name };
+    tx.set(userRef, { growthChallengeJoinedAt: now, challengeNotify: prefs }, { merge: true });
+    return { joined: true, name, prefs };
   });
 
   if (pushToken) await savePushToken(db, uid, pushToken);
@@ -455,18 +460,20 @@ export const joinGrowthChallenge = onCall(async (request) => {
 
   // 通知失敗不影響加入；原因寫進紀錄（npm run logs）
   let pushed = 0;
-  try {
-    pushed = await sendPushToUser(db, uid, {
-      title: '🌱 已加入寒假成長挑戰',
-      body: `${name}，每天澆水 💧＋寫心田 🌾，一起累積連續天數吧！`,
-    });
-  } catch (err) {
-    logger.warn('加入挑戰的推播失敗', { uid, error: err.message });
+  if (prefs.push) {
+    try {
+      pushed = await sendPushToUser(db, uid, {
+        title: '🌱 已加入寒假成長挑戰',
+        body: `${name}，每天澆水 💧＋寫心田 🌾，一起累積連續天數吧！`,
+      });
+    } catch (err) {
+      logger.warn('加入挑戰的推播失敗', { uid, error: err.message });
+    }
   }
 
   let mailQueued = false;
   const { email, email_verified: emailVerified } = request.auth.token;
-  if (email && emailVerified) {
+  if (prefs.email && email && emailVerified) {
     try {
       await queueMail(db, { to: email, uid, kind: 'challenge-welcome', ...challengeWelcomeMail(name) });
       mailQueued = true;
@@ -475,7 +482,7 @@ export const joinGrowthChallenge = onCall(async (request) => {
     }
   }
 
-  return { alreadyJoined: false, pushed, mailQueued };
+  return { alreadyJoined: false, pushed, mailQueued, prefs };
 });
 
 /**

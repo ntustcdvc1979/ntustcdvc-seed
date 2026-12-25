@@ -41,7 +41,7 @@ src/
 
 | Collection | 說明 |
 | --- | --- |
-| `users` | 每位使用者一筆，欄位：`name`、`email`、`exp`、`stats`、`badges`、`collection`、`favorite`、`following`、`lastCheckIn`、`shortId`、`isTaoQin` |
+| `users` | 每位使用者一筆，欄位：`name`、`email`、`exp`、`stats`、`badges`、`collection`、`favorite`、`following`、`lastCheckIn`、`shortId`、`isTaoQin`；寒假挑戰另有 `growthChallengeJoinedAt`、`challengeNotify` |
 | `daily_quotes` | 仙佛慈語，欄位：`content`、`author`、`type` |
 | `challenges` | 智慧考驗題目，欄位：`content` |
 | `events` | 活動公告，欄位：`title`、`description`、`posterUrl`、`endDate` |
@@ -144,7 +144,10 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 每天 **💧 澆水**（領取慈語）＋ **🌾 寫心田**，兩件都完成算一天，累積連續完成天數。
 
 - 還沒加入的人，打開網頁會跳出邀請。按「加入挑戰」才算加入，之後不再詢問；按「下次再說」，下次打開網頁會再問
-- 加入時會詢問通知權限，並**傳一則推播到這台裝置、寄一封說明信到登入的 Gmail**
+- 加入時可以分別選要不要「🔔 推播通知」和「✉️ Gmail」（預設都要），選了推播才會詢問通知權限；
+  加入後會**傳一則推播到這台裝置、寄一封說明信到登入的 Gmail**（沒選的就不會發）
+- 已加入的人在「⚙️ 設定 → 寒假挑戰通知」可以隨時分別開關推播與 Gmail，存在 `users/{uid}.challengeNotify`（`{ push, email }`，沒設定過視為都要）；
+  Cloud Function 發送前會先看這個設定
 - 排行榜多一個「🔥 寒假挑戰」分頁：每位參加者現在的連續天數、最高紀錄，以及今天完成了哪幾件；
   已加入但這台裝置沒開通知的人，可以在這裡按「🔔 開啟通知」
 - 今天還沒完成不會馬上歸零，最後完成日是昨天也還算連續；只有當天寫的心田才算數（補寫過去的日子不算）
