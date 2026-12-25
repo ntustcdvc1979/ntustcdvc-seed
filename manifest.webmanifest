@@ -1,0 +1,17 @@
+{
+  "name": "崇德心靈種子",
+  "short_name": "心靈種子",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffdf5",
+  "theme_color": "#bad32d",
+  "lang": "zh-Hant-TW",
+  "icons": [
+    {
+      "src": "newlogo_icon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}
