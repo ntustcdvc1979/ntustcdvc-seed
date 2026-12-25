@@ -18,6 +18,7 @@
  *   onUserWrittenForChallenge  使用者澆水 / 寫心田時，更新連續完成天數
  *   sendDailyChallengeReminder 每天早上 9 點、晚上 9 點（台灣時間）用推播與 Gmail 提醒還沒完成的參加者
  *   sendChallengeReminderNow   管理後台：立刻發送一次提醒（測試用）
+ *   previewChallengeReminders  管理後台：各種狀況下提醒的推播與信件內容（不發送）
  *   listGrowthChallengers / removeGrowthChallenger   管理後台：參加名單
  *   sendQueuedMail             寄出 mail_queue 裡的信（Gmail）
  *
@@ -61,6 +62,7 @@ import {
   reminderFor,
   reminderSlot,
   applyUpdate,
+  prevDayKey,
   todayKey,
 } from './growthChallenge.js';
 import {
@@ -606,6 +608,34 @@ export const sendChallengeReminderNow = onCall(async (request) => {
   requireAdmin(request);
   const slot = ['morning', 'evening'].includes(request.data?.slot) ? request.data.slot : reminderSlot();
   return sendChallengeReminders('admin', slot);
+});
+
+/**
+ * 管理後台：預覽各種狀況下早上、晚上會收到的提醒（用範例資料產生，不會發送）
+ * 內容和真正發送的是同一段程式產生的。
+ */
+export const previewChallengeReminders = onCall(async (request) => {
+  requireAdmin(request);
+  const now = Date.now();
+  const today = todayKey(now);
+  const yesterday = prevDayKey(today);
+  const samples = [
+    { label: '剛加入、今天還沒開始', doc: { days: {}, streak: 0, best: 0 } },
+    { label: '連續 5 天、今天還沒開始', doc: { days: {}, streak: 5, best: 5, lastCompleteDate: yesterday } },
+    { label: '連續 5 天、今天澆水了', doc: { days: { [today]: { water: true } }, streak: 5, best: 5, lastCompleteDate: yesterday } },
+    { label: '今天寫了心田、還沒澆水', doc: { days: { [today]: { journal: true } }, streak: 0, best: 0 } },
+    { label: '中斷過（最高 7 天）', doc: { days: {}, streak: 7, best: 7, lastCompleteDate: prevDayKey(prevDayKey(yesterday)) } },
+  ];
+  const name = '小樹苗';
+  return {
+    samples: samples.map(({ label, doc }) => ({
+      label,
+      morning: reminderFor(doc, now, 'morning'),
+      evening: reminderFor(doc, now, 'evening'),
+    })),
+    welcomeMail: challengeWelcomeMail(name),
+    reminderMail: challengeReminderMail(name, reminderFor(samples[2].doc, now, 'evening')),
+  };
 });
 
 /** 管理後台：參加挑戰的名單（含 Email、通知裝置數、歡迎信寄送狀態） */

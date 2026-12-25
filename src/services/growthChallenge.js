@@ -72,6 +72,12 @@ export async function sendChallengeReminderNow(slot) {
   return data;
 }
 
+/** 管理後台：各種狀況下的提醒推播與信件內容（不會發送） */
+export async function previewChallengeReminders() {
+  const { data } = await callable('previewChallengeReminders')();
+  return data;
+}
+
 /** 管理後台：把某人移出挑戰 */
 export async function removeGrowthChallenger(uid) {
   await callable('removeGrowthChallenger')({ uid });

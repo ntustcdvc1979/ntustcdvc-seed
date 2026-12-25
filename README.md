@@ -163,6 +163,7 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
   各自照設定（推播、Gmail 分開）；內容依連續天數與今天還差哪一件（澆水／寫心田）而不同，晚上那次只提醒還沒做的；
   今天已經完成的人不會收到。提醒信寄到登入的 Google 帳戶 Email，寄出後會從 `mail_queue` 刪掉
 - 管理後台的「🔥 挑戰」分頁：參加名單、Email、連續天數、通知裝置數、說明信寄送狀態，可以把人移出（測試加入流程用）；
+  「👀 預覽」可以看邀請視窗、還沒加入的人看到的排行榜、各種狀況下的提醒推播與信件（都不會真的加入或發送，提醒內容由 `previewChallengeReminders` 產生）；
   上方顯示早上、晚上最近一次提醒的結果，「立即發送」可以不等到 9 點直接發一次（`sendChallengeReminderNow`）
 - 開放範圍：`src/config/growthChallenge.js` 與 `functions/growthChallenge.js` 的 `ROLLOUT`，
   `'admin'` 只有管理員看得到，`'all'` 全部開放（**兩邊要一起改**，改完部署網站與 functions）

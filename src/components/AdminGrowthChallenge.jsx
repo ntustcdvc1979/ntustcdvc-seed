@@ -3,6 +3,7 @@ import { theme } from '../styles/theme';
 import { GROWTH_CHALLENGE_ROLLOUT } from '../config/growthChallenge';
 import { fetchGrowthChallengers, removeGrowthChallenger, invalidateChallengeBoard, sendChallengeReminderNow } from '../services/growthChallenge';
 import ConfirmDialog from './ConfirmDialog';
+import AdminChallengePreview from './AdminChallengePreview';
 
 const formatDate = (ms) => new Date(ms).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -96,6 +97,8 @@ export default function AdminGrowthChallenge() {
         每天澆水＋寫心田才算完成一天。
         {GROWTH_CHALLENGE_ROLLOUT === 'admin' && '目前只開放給管理員測試（src/config/growthChallenge.js）。'}
       </p>
+
+      <AdminChallengePreview />
 
       <ReminderCard lastReminder={lastReminder} onSendNow={setConfirmSend} />
 
