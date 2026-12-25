@@ -1,0 +1,94 @@
+/**
+ * 寒假成長挑戰：每天「澆水」（領取慈語）＋「寫心田」，兩件都完成才算一天，累積連續完成天數。
+ *
+ * growth_challenge/{uid}
+ *   name              暱稱（跟著 users/{uid}.name 更新）
+ *   joinedAt          加入時間（ms）
+ *   days              { 'YYYY-MM-DD': { water: true, journal: true } }
+ *   streak            到 lastCompleteDate 為止的連續天數
+ *   best              最高連續天數
+ *   lastCompleteDate  最後一個兩件都完成的日期
+ *
+ * 只有 Cloud Function 能寫（進度由 users/{uid} 的 lastCheckIn、lastJournalDate 變動觸發），
+ * 前端改不了自己的天數；登入者可以讀，給排行榜用。
+ */
+import { dayKey } from './wisdomDraws.js';
+
+export const COLLECTION = 'growth_challenge';
+
+/**
+ * 開放範圍，與 src/config/growthChallenge.js 相同：
+ *   'admin' — 只有管理員看得到、能加入（測試中）
+ *   'all'   — 所有登入的使用者
+ */
+export const ROLLOUT = 'admin';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 'YYYY-MM-DD' 的前一天（用 UTC 計算，避開時區與日光節約） */
+export function prevDayKey(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) - DAY_MS).toISOString().slice(0, 10);
+}
+
+/** 今天（台灣時間）的日期，以及前端可能送來的日期是否算數 */
+export const todayKey = (now = Date.now()) => dayKey(now);
+
+/**
+ * 前端用裝置時間寫日期，跨午夜時可能和伺服器差一天；
+ * 只接受台灣時間的今天或昨天，避免改裝置時間補登很久以前的日子。
+ */
+export function isCountableDay(key, now = Date.now()) {
+  return typeof key === 'string' && (key === dayKey(now) || key === dayKey(now - DAY_MS));
+}
+
+/**
+ * 記下某天完成了一件事，回傳要寫回的欄位（沒有變化時回傳 null）。
+ * @param {object} doc 目前的 growth_challenge 文件內容
+ * @param {string} key 日期
+ * @param {'water'|'journal'} task
+ */
+export function markTask(doc, key, task) {
+  const day = { ...(doc.days?.[key] ?? {}) };
+  if (day[task]) return null;
+  day[task] = true;
+
+  const update = { [`days.${key}`]: day };
+  const completed = day.water && day.journal;
+  // 只會往後推進；補到比最後完成日還早的日子不影響連續天數
+  if (completed && (!doc.lastCompleteDate || key > doc.lastCompleteDate)) {
+    const streak = doc.lastCompleteDate === prevDayKey(key) ? (doc.streak ?? 0) + 1 : 1;
+    update.streak = streak;
+    update.best = Math.max(doc.best ?? 0, streak);
+    update.lastCompleteDate = key;
+  }
+  return update;
+}
+
+/** 現在的連續天數：最後完成日是今天或昨天才算還在連續中（今天還沒完成不會馬上歸零） */
+export function currentStreak(doc, now = Date.now()) {
+  if (!doc?.lastCompleteDate) return 0;
+  const today = dayKey(now);
+  return doc.lastCompleteDate === today || doc.lastCompleteDate === prevDayKey(today) ? (doc.streak ?? 0) : 0;
+}
+
+/** 把 markTask 的結果套用到記憶體中的文件（'days.日期' 這種欄位路徑也一併處理） */
+export function applyUpdate(doc, update) {
+  const next = { ...doc, days: { ...(doc.days ?? {}) } };
+  for (const [field, value] of Object.entries(update)) {
+    if (field.startsWith('days.')) next.days[field.slice(5)] = value;
+    else next[field] = value;
+  }
+  return next;
+}
+
+/** 加入挑戰時的初始進度：今天已經澆水 / 寫過心田的話直接算進去 */
+export function initialProgress(user, now = Date.now()) {
+  const today = dayKey(now);
+  let doc = { days: {}, streak: 0, best: 0, lastCompleteDate: null };
+  for (const [task, done] of [['water', user?.lastCheckIn === today], ['journal', user?.lastJournalDate === today]]) {
+    const update = done && markTask(doc, today, task);
+    if (update) doc = applyUpdate(doc, update);
+  }
+  return doc;
+}

@@ -17,6 +17,8 @@ import SettingsModal from './components/SettingsModal';
 import ChallengeModal from './components/ChallengeModal';
 import InAppBrowserNotice from './components/InAppBrowserNotice';
 import { AI_ROLLOUT, checkIsAdmin } from './config/admin';
+import { canUseGrowthChallenge } from './config/growthChallenge';
+import { invalidateChallengeBoard } from './services/growthChallenge';
 import { fetchQuotes } from './services/quotes';
 import { isMorningTime, getTitleConfig, getTodayKey, isTodayCheckIn } from './utils/gameLogic';
 import { detectInAppBrowser, escapeToExternalBrowser } from './utils/browserEnv';
@@ -58,6 +60,11 @@ const AiChatModal = lazy(() => import('./components/AiChatModal'));
 const HeartFieldModal = lazy(() => import('./components/HeartFieldModal'));
 // 管理後台只有管理員會用到，一般使用者不需要下載
 const AdminPage = lazy(() => import('./components/AdminPage'));
+// 寒假成長挑戰的邀請（含推播 SDK），要邀請時才下載
+const GrowthChallengeModal = lazy(() => import('./components/GrowthChallengeModal'));
+
+// 按過「下次再說」：這次使用期間不再邀請，下次打開網頁再問
+const CHALLENGE_INVITE_LATER_KEY = 'seed:growth-challenge-later';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -89,6 +96,27 @@ function App() {
   // null = 這個帳號還在確認中；未登入時直接當作不是管理員
   const isAdmin = user ? (adminCheck.uid === user.uid ? adminCheck.isAdmin : null) : false;
   const canUseAi = AI_ROLLOUT === 'all' || isAdmin === true;
+  const canJoinChallenge = canUseGrowthChallenge(isAdmin);
+  const [showChallengeInvite, setShowChallengeInvite] = useState(false);
+  const hasJoinedChallenge = Boolean(userData?.growthChallengeJoinedAt);
+  const hasUserData = Boolean(userData);
+
+  // 還沒加入寒假成長挑戰就邀請；加入之後不再詢問
+  useEffect(() => {
+    if (!canJoinChallenge || !hasUserData || hasJoinedChallenge) return;
+    if (sessionStorage.getItem(CHALLENGE_INVITE_LATER_KEY)) return;
+    setShowChallengeInvite(true);
+  }, [canJoinChallenge, hasUserData, hasJoinedChallenge]);
+
+  const openChallengeInvite = () => {
+    setShowFriendList(false);
+    setShowChallengeInvite(true);
+  };
+
+  const dismissChallengeInvite = () => {
+    sessionStorage.setItem(CHALLENGE_INVITE_LATER_KEY, '1');
+    setShowChallengeInvite(false);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -391,6 +419,8 @@ function App() {
     // 一天只加一次經驗值，但慈語可以無限抽
     const today = getTodayKey();
     const alreadyWatered = isTodayCheckIn(userData.lastCheckIn);
+    // 第一次澆水會更新寒假挑戰的進度，排行榜下次打開要重新讀
+    if (!alreadyWatered && userData.growthChallengeJoinedAt) invalidateChallengeBoard();
     const newExp = alreadyWatered ? (userData.exp || 0) : (userData.exp || 0) + 1;
 
     setUserData(prev => ({
@@ -690,7 +720,10 @@ function App() {
               uid={user.uid}
               userName={userData.name}
               onClose={() => setShowHeartField(false)}
-              onSaved={(dateKey) => setUserData(prev => ({ ...prev, lastJournalDate: dateKey }))}
+              onSaved={(dateKey) => {
+                if (userData.growthChallengeJoinedAt) invalidateChallengeBoard();
+                setUserData(prev => ({ ...prev, lastJournalDate: dateKey }));
+              }}
             />
           </Suspense>
         )}
@@ -730,6 +763,8 @@ function App() {
           <FriendList
             currentUser={userData}
             setUserData={setUserData}
+            showChallenge={canJoinChallenge}
+            onJoinChallenge={openChallengeInvite}
             onVisit={(t) => { setViewingUser(t); setShowFriendList(false); }}
             onClose={() => setShowFriendList(false)}
           />
@@ -752,6 +787,16 @@ function App() {
             badgeName={unlockedBadgeName}
             onClose={() => setUnlockedBadgeName(null)}
           />
+        )}
+        {/* 寒假成長挑戰的邀請 */}
+        {showChallengeInvite && (
+          <Suspense fallback={null}>
+            <GrowthChallengeModal
+              onJoined={() => setUserData(prev => ({ ...prev, growthChallengeJoinedAt: Date.now() }))}
+              onDismiss={dismissChallengeInvite}
+              onClose={() => setShowChallengeInvite(false)}
+            />
+          </Suspense>
         )}
         {currentChallenge && (
           <ChallengeModal 

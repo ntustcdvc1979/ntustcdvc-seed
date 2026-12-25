@@ -13,15 +13,22 @@
  * 管理後台
  *   saveEvent / deleteEvent / reorderEvents   近期活動
  *   getWisdomDraws        最近 7 天智慧語錄被抽到的語錄
+ * 寒假成長挑戰
+ *   joinGrowthChallenge        加入挑戰，並發送推播與歡迎信
+ *   onUserWrittenForChallenge  使用者澆水 / 寫心田時，更新連續完成天數
+ *   listGrowthChallengers / removeGrowthChallenger   管理後台：參加名單
+ *   sendQueuedMail             寄出 mail_queue 裡的信（Gmail）
  *
  * Gemini API 金鑰只存在 Firebase Secret Manager（GEMINI_API_KEY），不會出現在前端程式碼或 git 裡。
- * quote_catalog、ai_chats、wisdom_draws 沒有開放給前端，只能透過這裡的函式存取。
+ * Gmail 的帳號與應用程式密碼也存在 Secret Manager（GMAIL_USER、GMAIL_APP_PASSWORD）。
+ * quote_catalog、ai_chats、wisdom_draws、push_tokens、mail_queue 沒有開放給前端，只能透過這裡的函式存取；
+ * growth_challenge 前端只能讀。
  */
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
@@ -39,11 +46,35 @@ import { loadCatalog, metaRef, needsRebuild, rebuildCatalog } from './catalog.js
 import { requireAdmin } from './admin.js';
 import { parseEventInput } from './events.js';
 import { createRateLimiter, listRecentDraws, recordDraw } from './wisdomDraws.js';
+import {
+  COLLECTION as CHALLENGE,
+  ROLLOUT as CHALLENGE_ROLLOUT,
+  currentStreak,
+  initialProgress,
+  isCountableDay,
+  markTask,
+  applyUpdate,
+  todayKey,
+} from './growthChallenge.js';
+import {
+  challengeWelcomeMail,
+  isPushToken,
+  queueMail,
+  removePushTokens,
+  savePushToken,
+  sendPushToUser,
+} from './notify.js';
+import { sendMail } from './mail.js';
 
 initializeApp();
 const db = getFirestore();
 
 const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
+// Gmail 還沒設定好之前，在 functions/.env 寫 GMAIL_ENABLED=false：
+// 部署時 Firebase 會檢查所有宣告過的金鑰，關掉時連宣告都不做，其他函式才能照常部署
+const MAIL_ENABLED = process.env.GMAIL_ENABLED !== 'false';
+const GMAIL_USER = MAIL_ENABLED ? defineSecret('GMAIL_USER') : null;
+const GMAIL_APP_PASSWORD = MAIL_ENABLED ? defineSecret('GMAIL_APP_PASSWORD') : null;
 
 // Firestore 資料庫也在 asia-east1，觸發器必須跟資料庫同一區
 setGlobalOptions({ region: 'asia-east1', maxInstances: 3 });
@@ -386,3 +417,164 @@ export const getWisdomDraws = onCall(async (request) => {
     quotes: [...ids].map((id) => byId.get(id)).filter(Boolean).map(toPublicQuote),
   };
 });
+
+// ───────────── 寒假成長挑戰 ─────────────
+
+const challengeRef = (uid) => db.collection(CHALLENGE).doc(uid);
+
+/** 開放範圍是 'admin' 時，只有管理員能加入 */
+function requireChallengeAccess(request) {
+  const uid = requireAuth(request);
+  if (CHALLENGE_ROLLOUT === 'admin') requireAdmin(request);
+  return uid;
+}
+
+/**
+ * 加入挑戰。前端在使用者按下「加入挑戰」時呼叫，可以順便帶上這台裝置的推播代碼。
+ * 已經加入過的人再呼叫，只會補存推播代碼，不會重複寄信。
+ */
+export const joinGrowthChallenge = onCall(async (request) => {
+  const uid = requireChallengeAccess(request);
+  const pushToken = request.data?.pushToken;
+  if (pushToken != null && !isPushToken(pushToken)) throw new HttpsError('invalid-argument', '推播代碼不正確');
+
+  const userRef = db.collection('users').doc(uid);
+  const now = Date.now();
+  const { joined, name } = await db.runTransaction(async (tx) => {
+    const [userSnap, challengeSnap] = await Promise.all([tx.get(userRef), tx.get(challengeRef(uid))]);
+    const user = userSnap.data() ?? {};
+    const name = user.name || request.auth.token.name || '種子主人';
+    if (challengeSnap.exists) return { joined: false, name };
+    tx.set(challengeRef(uid), { name, joinedAt: now, ...initialProgress(user, now) });
+    tx.set(userRef, { growthChallengeJoinedAt: now }, { merge: true });
+    return { joined: true, name };
+  });
+
+  if (pushToken) await savePushToken(db, uid, pushToken);
+  if (!joined) return { alreadyJoined: true, pushed: 0, mailQueued: false };
+
+  // 通知失敗不影響加入；原因寫進紀錄（npm run logs）
+  let pushed = 0;
+  try {
+    pushed = await sendPushToUser(db, uid, {
+      title: '🌱 已加入寒假成長挑戰',
+      body: `${name}，每天澆水 💧＋寫心田 🌾，一起累積連續天數吧！`,
+    });
+  } catch (err) {
+    logger.warn('加入挑戰的推播失敗', { uid, error: err.message });
+  }
+
+  let mailQueued = false;
+  const { email, email_verified: emailVerified } = request.auth.token;
+  if (email && emailVerified) {
+    try {
+      await queueMail(db, { to: email, uid, kind: 'challenge-welcome', ...challengeWelcomeMail(name) });
+      mailQueued = true;
+    } catch (err) {
+      logger.warn('加入挑戰的歡迎信排入佇列失敗', { uid, error: err.message });
+    }
+  }
+
+  return { alreadyJoined: false, pushed, mailQueued };
+});
+
+/**
+ * 使用者澆水（lastCheckIn）或寫下今天的心田（lastJournalDate）時，記到挑戰進度裡。
+ * 只有已加入挑戰的人（users 有 growthChallengeJoinedAt）才會多讀一次，其他人的寫入直接略過。
+ */
+export const onUserWrittenForChallenge = onDocumentWritten('users/{uid}', async (event) => {
+  const before = event.data?.before?.data() ?? {};
+  const after = event.data?.after?.data();
+  if (!after?.growthChallengeJoinedAt) return;
+
+  const tasks = [];
+  if (after.lastCheckIn !== before.lastCheckIn && isCountableDay(after.lastCheckIn)) tasks.push(['water', after.lastCheckIn]);
+  if (after.lastJournalDate !== before.lastJournalDate && isCountableDay(after.lastJournalDate)) tasks.push(['journal', after.lastJournalDate]);
+  const nameChanged = after.name && after.name !== before.name;
+  if (tasks.length === 0 && !nameChanged) return;
+
+  const ref = challengeRef(event.params.uid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    let doc = snap.data();
+    let update = {};
+    for (const [task, key] of tasks) {
+      const change = markTask(doc, key, task);
+      if (!change) continue;
+      doc = applyUpdate(doc, change);
+      update = { ...update, ...change };
+    }
+    if (nameChanged && after.name !== doc.name) update.name = after.name;
+    if (Object.keys(update).length > 0) tx.update(ref, update);
+  });
+});
+
+/** 管理後台：參加挑戰的名單（含 Email、通知裝置數、歡迎信寄送狀態） */
+export const listGrowthChallengers = onCall(async (request) => {
+  requireAdmin(request);
+  const snap = await db.collection(CHALLENGE).get();
+  if (snap.empty) return { today: todayKey(), challengers: [] };
+
+  const uids = snap.docs.map((d) => d.id);
+  const [users, tokens, mails] = await Promise.all([
+    db.getAll(...uids.map((uid) => db.collection('users').doc(uid))),
+    db.getAll(...uids.map((uid) => db.collection('push_tokens').doc(uid))),
+    db.collection('mail_queue').where('kind', '==', 'challenge-welcome').get(),
+  ]);
+  const mailByUid = new Map(mails.docs.map((d) => d.data()).sort((a, b) => a.createdAt - b.createdAt).map((m) => [m.uid, m]));
+
+  const today = todayKey();
+  const challengers = snap.docs.map((d, i) => {
+    const data = d.data();
+    const mail = mailByUid.get(d.id);
+    return {
+      uid: d.id,
+      name: data.name,
+      email: users[i].data()?.email ?? '',
+      joinedAt: data.joinedAt,
+      streak: currentStreak(data),
+      best: data.best ?? 0,
+      lastCompleteDate: data.lastCompleteDate ?? null,
+      today: data.days?.[today] ?? {},
+      completedDays: Object.values(data.days ?? {}).filter((day) => day.water && day.journal).length,
+      devices: tokens[i].data()?.tokens?.length ?? 0,
+      mailStatus: mail?.status ?? null,
+      mailError: mail?.error ?? null,
+    };
+  });
+  return { today, challengers };
+});
+
+/** 管理後台：把某人移出挑戰（測試加入流程用），連同推播代碼一起刪除 */
+export const removeGrowthChallenger = onCall(async (request) => {
+  requireAdmin(request);
+  const uid = String(request.data?.uid ?? '');
+  if (!/^[^/]{1,128}$/.test(uid)) throw new HttpsError('invalid-argument', '使用者編號不正確');
+  const batch = db.batch();
+  batch.delete(challengeRef(uid));
+  batch.set(db.collection('users').doc(uid), { growthChallengeJoinedAt: FieldValue.delete() }, { merge: true });
+  await batch.commit();
+  await removePushTokens(db, uid);
+  return { ok: true };
+});
+
+/**
+ * 寄出 mail_queue 裡的信。需要先在 Secret Manager 設定 GMAIL_USER 與 GMAIL_APP_PASSWORD（見 README）。
+ * 寄送結果寫回同一份文件（status: sent / failed）。
+ * GMAIL_ENABLED=false 時不建立這個函式（見上方 MAIL_ENABLED）。
+ */
+export const sendQueuedMail = !MAIL_ENABLED ? undefined : onDocumentCreated(
+  { document: 'mail_queue/{id}', secrets: [GMAIL_USER, GMAIL_APP_PASSWORD] },
+  async (event) => {
+    const mail = event.data?.data();
+    if (!mail || mail.status !== 'pending') return;
+    try {
+      await sendMail({ user: GMAIL_USER.value(), pass: GMAIL_APP_PASSWORD.value() }, mail);
+      await event.data.ref.update({ status: 'sent', sentAt: Date.now() });
+    } catch (err) {
+      logger.error('寄信失敗', { id: event.params.id, error: err.message });
+      await event.data.ref.update({ status: 'failed', error: String(err.message).slice(0, 300) });
+    }
+  },
+);

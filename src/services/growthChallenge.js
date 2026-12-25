@@ -1,0 +1,53 @@
+import { collection, getDocs } from 'firebase/firestore';
+import { db } from '../firebase-config';
+import { callable } from './functions';
+import { addDays } from '../utils/dateKeys';
+
+/**
+ * 加入寒假成長挑戰。已經加入的人再呼叫，只會補存這台裝置的推播代碼。
+ * @param {string|null} pushToken
+ * @returns {Promise<{ alreadyJoined: boolean, pushed: number, mailQueued: boolean }>}
+ */
+export async function joinGrowthChallenge(pushToken) {
+  const { data } = await callable('joinGrowthChallenge')(pushToken ? { pushToken } : {});
+  return data;
+}
+
+/** 現在的連續天數：最後完成日是今天或昨天才算（與 functions/growthChallenge.js 的 currentStreak 相同） */
+export function currentStreak(doc, todayKey) {
+  if (!doc?.lastCompleteDate) return 0;
+  return doc.lastCompleteDate === todayKey || doc.lastCompleteDate === addDays(todayKey, -1) ? (doc.streak ?? 0) : 0;
+}
+
+// 關掉排行榜再打開時，這段時間內沿用剛剛讀到的名單
+const CACHE_MS = 5 * 60 * 1000;
+let boardCache = { at: 0, list: null };
+
+/**
+ * 寒假挑戰排行榜：所有參加者，依現在的連續天數、最高紀錄排序。
+ * @param {string} todayKey
+ * @param {{ force?: boolean }} [options]
+ */
+export async function loadChallengeBoard(todayKey, { force = false } = {}) {
+  if (force || !boardCache.list || Date.now() - boardCache.at >= CACHE_MS) {
+    const snap = await getDocs(collection(db, 'growth_challenge'));
+    boardCache = { at: Date.now(), list: snap.docs.map((d) => ({ uid: d.id, ...d.data() })) };
+  }
+  return boardCache.list
+    .map((p) => ({ ...p, current: currentStreak(p, todayKey), today: p.days?.[todayKey] ?? {} }))
+    .sort((a, b) => b.current - a.current || (b.best ?? 0) - (a.best ?? 0) || (a.joinedAt ?? 0) - (b.joinedAt ?? 0));
+}
+
+/** 加入後讓排行榜下次重新讀取 */
+export const invalidateChallengeBoard = () => { boardCache = { at: 0, list: null }; };
+
+/** 管理後台：參加名單 */
+export async function fetchGrowthChallengers() {
+  const { data } = await callable('listGrowthChallengers')();
+  return data;
+}
+
+/** 管理後台：把某人移出挑戰 */
+export async function removeGrowthChallenger(uid) {
+  await callable('removeGrowthChallenger')({ uid });
+}

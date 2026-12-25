@@ -1,0 +1,91 @@
+/**
+ * 通知：Web Push（Firebase Cloud Messaging）與 Email（Gmail）。
+ *
+ * push_tokens/{uid}   { tokens: string[] }   每台允許通知的裝置一組推播代碼
+ * mail_queue/{id}     { to, subject, text, html, status, createdAt }
+ *
+ * 兩個 collection 都沒有開放給前端（推播代碼和 Email 不能被其他使用者讀到），只有 Cloud Function 能讀寫。
+ * Email 先放進 mail_queue，由 sendQueuedMail 寄出；這樣 Gmail 的應用程式密碼還沒設定時，其他功能照樣能部署。
+ */
+import { FieldValue } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
+
+export const SITE_URL = 'https://ntustcdvc1979.github.io/ntustcdvc-seed/';
+const ICON_URL = `${SITE_URL}newlogo_icon.ico`;
+
+const tokensRef = (db, uid) => db.collection('push_tokens').doc(uid);
+
+// FCM 的推播代碼很長，但不會超過這個長度；也擋掉明顯不是代碼的值
+export const isPushToken = (token) => typeof token === 'string' && /^[\w:-]{20,4096}$/.test(token);
+
+export async function savePushToken(db, uid, token) {
+  await tokensRef(db, uid).set({ tokens: FieldValue.arrayUnion(token), updatedAt: Date.now() }, { merge: true });
+}
+
+// 這些錯誤代表代碼已經失效（使用者取消通知、清除網站資料、換手機）
+const DEAD_TOKEN_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+  'messaging/invalid-argument',
+]);
+
+/**
+ * 發送推播給某位使用者的所有裝置，失效的代碼順便清掉。
+ * @returns {Promise<number>} 成功送出的裝置數
+ */
+export async function sendPushToUser(db, uid, { title, body, link = SITE_URL }) {
+  const tokens = (await tokensRef(db, uid).get()).data()?.tokens ?? [];
+  if (tokens.length === 0) return 0;
+
+  const { responses } = await getMessaging().sendEachForMulticast({
+    tokens,
+    webpush: {
+      notification: { title, body, icon: ICON_URL },
+      fcmOptions: { link },
+    },
+    // service worker（public/push-sw.js）也會讀 data，避免不同瀏覽器格式不同
+    data: { title, body, link },
+  });
+
+  const dead = tokens.filter((_, i) => DEAD_TOKEN_CODES.has(responses[i].error?.code));
+  if (dead.length > 0) await tokensRef(db, uid).update({ tokens: FieldValue.arrayRemove(...dead) });
+  return responses.filter((r) => r.success).length;
+}
+
+export async function removePushTokens(db, uid) {
+  await tokensRef(db, uid).delete();
+}
+
+/** 放進寄信佇列；真正寄出由 sendQueuedMail 負責 */
+export async function queueMail(db, { to, uid, subject, text, html, kind }) {
+  const ref = await db.collection('mail_queue').add({ to, uid, subject, text, html, kind, status: 'pending', createdAt: Date.now() });
+  return ref.id;
+}
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** 加入寒假成長挑戰的歡迎信 */
+export function challengeWelcomeMail(name) {
+  const subject = '🌱 歡迎加入寒假成長挑戰！';
+  const lines = [
+    `${name} 你好：`,
+    '',
+    '你已經加入「寒假成長挑戰」，從今天開始和大家一起成長 🌱',
+    '',
+    '每天完成這兩件事，就算完成一天：',
+    '💧 澆水：領取一則仙佛慈語',
+    '🌾 心田：寫下今天的心情與省思',
+    '',
+    '連續完成的天數會顯示在排行榜的「寒假挑戰」，中斷了就從 1 重新開始。',
+    '今天還沒完成也不會馬上歸零，隔天補上就能延續。',
+    '',
+    `現在就去澆水：${SITE_URL}`,
+    '',
+    '崇德心靈種子',
+  ];
+  const text = lines.join('\n');
+  const html = `<div style="font-family:sans-serif;font-size:15px;line-height:1.8;color:#1a1a1a">${
+    lines.map((l) => (l.startsWith('現在就去') ? `<p><a href="${SITE_URL}" style="display:inline-block;background:#bad32d;color:#fff;font-weight:bold;padding:10px 20px;border-radius:12px;text-decoration:none">💧 現在就去澆水</a></p>` : escapeHtml(l))).join('<br>')
+  }</div>`;
+  return { subject, text, html };
+}

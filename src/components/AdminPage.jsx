@@ -4,6 +4,7 @@ import { db } from '../firebase-config';
 import { theme } from '../styles/theme';
 import AdminEvents from './AdminEvents';
 import AdminQrCode from './AdminQrCode';
+import AdminGrowthChallenge from './AdminGrowthChallenge';
 
 const FILTERS = [
   { id: 'all', label: '全部' },
@@ -48,6 +49,7 @@ const TABS = [
   { id: 'taoqin', label: '👥 道親', Component: TaoQinManager },
   { id: 'events', label: '📅 活動', Component: AdminEvents },
   { id: 'qrcode', label: '📱 語錄', Component: AdminQrCode },
+  { id: 'challenge', label: '🔥 挑戰', Component: AdminGrowthChallenge },
 ];
 
 function AdminConsole({ onExit }) {

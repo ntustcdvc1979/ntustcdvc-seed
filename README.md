@@ -50,6 +50,9 @@ src/
 | `users/{uid}/journal/{YYYY-MM-DD}` | 心田：每天的心情與省思，欄位：`date`、`emotion`、`drawing`、`reflection`、`promptText`、`isPublic`、`authorName`（只有本人能寫；`isPublic` 為 true 的登入者都能讀，其餘只有本人能讀） |
 | `reflection_prompts` | 心田的引導題目，欄位：`text`、`order`（登入者可讀，只有管理員能改） |
 | `wisdom_draws/{YYYY-MM-DD}` | 智慧語錄每天被抽到的語錄，只有慈語 id 與時間，不含訪客資訊（只有 Cloud Function 能讀寫） |
+| `growth_challenge/{uid}` | 寒假成長挑戰的進度，欄位：`name`、`joinedAt`、`days`（每天的 `water` / `journal`）、`streak`、`best`、`lastCompleteDate`（登入者可讀，只有 Cloud Function 能寫） |
+| `push_tokens/{uid}` | 推播通知的裝置代碼 `tokens`（只有 Cloud Function 能讀寫） |
+| `mail_queue` | 待寄出的 Email，寄出後 `status` 變成 `sent` 或 `failed`（只有 Cloud Function 能讀寫） |
 | `quote_embeddings` | 舊版的慈語向量，已由 `quote_catalog` 取代；確認一切正常後可以刪除 |
 
 ## 本機開發
@@ -109,6 +112,7 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
   活動透過 Cloud Function（`saveEvent` / `deleteEvent`）寫入並檢查管理員身分，不需要修改 Firestore 規則。
   原本的 `uploadEvents.cjs` 仍可使用
 - 「語錄」分頁：智慧語錄頁的 QR Code，可下載 PNG（1024×1024）印在海報上；下方列出最近 7 天任何人抽到的語錄與時間
+- 「挑戰」分頁：寒假成長挑戰的參加名單（見下方「寒假成長挑戰」）
 - 前端只負責決定要不要顯示介面（`src/config/admin.js`，存的是管理員 Email 的 SHA-256）；
   真正阻擋非管理員修改的是 Firestore 規則
 - Firestore 規則放在專案根目錄的 `firestore.rules`。因為含有管理員 Email，**此檔不進版控**，
@@ -134,6 +138,47 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 修改引導題目：在 `src/utils/` 建立 `prompts.txt`（一行一題），然後執行
 `node .\uploadPrompts.cjs`。資料庫的題目會變得和檔案一模一樣；沒有 `prompts.txt` 時使用
 `src/data/defaultReflectionPrompts.json` 的預設題目。
+
+## 寒假成長挑戰
+
+每天 **💧 澆水**（領取慈語）＋ **🌾 寫心田**，兩件都完成算一天，累積連續完成天數。
+
+- 還沒加入的人，打開網頁會跳出邀請。按「加入挑戰」才算加入，之後不再詢問；按「下次再說」，下次打開網頁會再問
+- 加入時會詢問通知權限，並**傳一則推播到這台裝置、寄一封說明信到登入的 Gmail**
+- 排行榜多一個「🔥 寒假挑戰」分頁：每位參加者現在的連續天數、最高紀錄，以及今天完成了哪幾件；
+  已加入但這台裝置沒開通知的人，可以在這裡按「🔔 開啟通知」
+- 今天還沒完成不會馬上歸零，最後完成日是昨天也還算連續；只有當天寫的心田才算數（補寫過去的日子不算）
+- 進度由 Cloud Function（`onUserWrittenForChallenge`）根據 `users` 的 `lastCheckIn`、`lastJournalDate` 自動更新，前端改不了天數
+- 管理後台的「🔥 挑戰」分頁：參加名單、Email、連續天數、通知裝置數、說明信寄送狀態，可以把人移出（測試加入流程用）
+- 開放範圍：`src/config/growthChallenge.js` 與 `functions/growthChallenge.js` 的 `ROLLOUT`，
+  `'admin'` 只有管理員看得到，`'all'` 全部開放（**兩邊要一起改**，改完部署網站與 functions）
+
+### 推播通知
+
+- 使用 Firebase Cloud Messaging，service worker 是 `public/push-sw.js`
+- Android（Chrome）允許通知就能收到；**iPhone 要 iOS 16.4 以上，先用 Safari「分享 → 加入主畫面」，再從主畫面開啟**
+  （`public/manifest.webmanifest` 就是為了這個）；LINE 內建瀏覽器收不到
+
+### 設定 Gmail 寄信（第一次）
+
+說明信用 Gmail 寄出（`sendQueuedMail`）。還沒設定時信會留在 `mail_queue`，其他功能照常運作。
+
+1. 選一個寄件用的 Gmail，開啟兩步驟驗證，到 <https://myaccount.google.com/apppasswords> 建立一組「應用程式密碼」
+2. 在專案根目錄執行，依提示貼上寄件 Gmail 和應用程式密碼（不要加引號）：
+
+   ```powershell
+   npx firebase-tools@latest functions:secrets:set GMAIL_USER
+   npx firebase-tools@latest functions:secrets:set GMAIL_APP_PASSWORD
+   ```
+
+3. 刪掉 `functions/.env` 裡的 `GMAIL_ENABLED=false`（沒有這個檔案就略過），然後部署：
+
+   ```powershell
+   npx firebase-tools@latest deploy --only functions:sendQueuedMail
+   ```
+
+設定之前排進佇列的信不會補寄；要測試時，在管理後台把自己移出挑戰，重新整理網頁再加入一次。
+`GMAIL_ENABLED=false` 的用途：Firebase 部署 functions 時會檢查所有用到的金鑰，Gmail 還沒設定好時用它跳過寄信函式。
 
 ## 智慧語錄（不需登入）
 
