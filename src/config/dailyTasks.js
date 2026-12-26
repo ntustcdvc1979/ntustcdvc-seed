@@ -232,5 +232,70 @@ export const DAILY_TASKS = [
         type: 'Taoqin'
       }
     ]
+  },
+  {
+    id: 'repent',
+    icon: '🙇',
+    title: '懺悔一件事',
+    description: '想一件做錯的事，誠心懺悔，寫下以後不再犯的方法',
+    quotes: [
+      {
+        id: 'Nx120VnUW16f1aNSF5Jr',
+        content: '「懺悔」是什麼？知道過去做錯了，以後不再犯同樣的錯，這才是真正的懺悔，如果「知錯不改，罪加一等」喔！',
+        author: '湖隱禪師濟公',
+        type: 'Taoqin'
+      },
+      {
+        id: 'mPL2Cid3a2QL3aKqbPNj',
+        content: '聽道理是為了不讓我們做錯事，縱然過去做了，現在知道了，就要好好懺悔，日後不要再犯，上天絕對不殺悔過之人。',
+        author: '目犍連尊者',
+        type: 'non_Taoqin'
+      },
+      {
+        id: 'dFBjvxaOx4WjkPb2AQGE',
+        content: '大家想一想，自己有沒有做錯事？如果有，就要好好的懺悔、反省。衣服髒了，可以用水洗乾淨，我們的身體髒了，也可以用水洗乾淨，但是我們的心靈髒了，只有用道理才能洗乾淨。',
+        author: '目犍連尊者',
+        type: 'non_Taoqin'
+      },
+      {
+        id: 'QQ1RQaLGib6jlwDHcX6O',
+        content: '做錯了肯改過才是真正有勇氣的人。勇敢並非大聲跟人講話，也不是去跟人家鬥爭，真正的勇敢是能面對自己錯誤、改正缺失。',
+        author: '濟公活佛',
+        type: 'non_Taoqin'
+      }
+    ]
+  },
+  {
+    id: 'renew-vow',
+    icon: '🌟',
+    title: '重發一個心愿',
+    description: '回想當初立下的心愿，重新發一次愿，想想今天能怎麼做到',
+    taoqinOnly: true,
+    quotes: [
+      {
+        id: 'kVOsmuwVUqT4qnoHX2HJ',
+        content: '人有善愿天必從之，修道就是要發善愿，立愿了愿，才能回家鄉。所以當我們愿立了，跟著愿去做，有一天一定能夠走到我們想要去的地方，我們的最終目標。',
+        author: '濟公活佛',
+        type: 'Taoqin'
+      },
+      {
+        id: '3w6ijOtDmJoy7T1WW416',
+        content: '大家要發愿，一定要發善愿，每一個人的心念都是好的，才能夠消災劫。',
+        author: '靈隱禪師',
+        type: 'Taoqin'
+      },
+      {
+        id: 'pm4Bgj8Ot6lCulmShVgH',
+        content: '聖賢仙佛是在逆境成就的，修道人如果沒有心愿、志向，沒辦法精進自己，很可能會在人事物的環境中淘汰自我。',
+        author: '濟公活佛',
+        type: 'Taoqin'
+      },
+      {
+        id: '8WvaXQTFE2A6BkQtinVg',
+        content: '不要天天立大志，要立長志，不因沒有時間就拋一旁，趁有此身努力往前走，若無此身時，想辦也辦不成，不要再沉迷，要積極了愿。',
+        author: '濟公活佛',
+        type: 'non_Taoqin'
+      }
+    ]
   }
 ];
