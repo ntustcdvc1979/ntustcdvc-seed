@@ -1,0 +1,1 @@
+import{s as e}from"./index.esm-DVhi1G40.js";e(`firebase`,`12.12.0`,`app`);
