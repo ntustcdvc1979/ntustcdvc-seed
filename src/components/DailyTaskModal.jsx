@@ -12,10 +12,9 @@ import {
 
 /**
  * 每日小任務：每天隨機一項，同一天不變，除非按「換一個小任務」；附上相關的仙佛慈語。
- * @param {boolean} inChallenge 已加入寒假成長挑戰（顯示「三件都完成才算一天」）
  * @param {() => void} onCompleted 按下完成後通知主畫面（更新挑戰排行榜）
  */
-export default function DailyTaskModal({ uid, userData, setUserData, inChallenge, onClose, onCompleted }) {
+export default function DailyTaskModal({ uid, userData, setUserData, onClose, onCompleted }) {
   const today = getTodayKey();
   const record = todayDailyTask(userData, today);
   const task = record ? findDailyTask(record.id) : null;
@@ -144,11 +143,6 @@ export default function DailyTaskModal({ uid, userData, setUserData, inChallenge
               </div>
             )}
 
-            {inChallenge && (
-              <p className="mt-3 text-center text-xs font-bold" style={{ color: theme.muted }}>
-                🔥 寒假挑戰：澆水、寫心田、完成小任務，三件都做到才算一天
-              </p>
-            )}
 
             <section className="mt-5">
               <p className="text-sm font-black mb-2" style={{ color: theme.dark }}>📜 仙佛慈語</p>

@@ -56,11 +56,12 @@ async function loadFollowedPlayers(ids) {
 
 /**
  * @param {boolean} showChallenge 是否顯示「寒假挑戰」分頁
+ * @param {'level'|'challenge'} initialTab 打開時顯示哪一頁
  * @param {() => void} onJoinChallenge 還沒加入的人按「加入挑戰」
  */
-export default function FriendList({ currentUser, onVisit, onClose, setUserData, showChallenge = false, onJoinChallenge }) {
+export default function FriendList({ currentUser, onVisit, onClose, setUserData, showChallenge = false, initialTab = 'level', onJoinChallenge }) {
   const [searchInput, setSearchInput] = useState('');
-  const [tab, setTab] = useState('level'); // level | challenge
+  const [tab, setTab] = useState(showChallenge ? initialTab : 'level'); // level | challenge
   const [followingList, setFollowingList] = useState([]); // 已追蹤名單
   const [topPlayers, setTopPlayers] = useState([]);       // 前20名高等級玩家
   const [loading, setLoading] = useState(true);

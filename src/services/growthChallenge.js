@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase-config';
 import { callable } from './functions';
 import { addDays } from '../utils/dateKeys';
@@ -36,6 +36,22 @@ export const TASK_RULE_SINCE = '2026-12-26';
 export const isDayComplete = (key, day, lastCompleteDate) =>
   lastCompleteDate === key || Boolean(day?.done)
   || Boolean(day?.water && day?.journal && (day?.task || key < TASK_RULE_SINCE));
+
+/** 自己的挑戰進度（growth_challenge/{uid}）；還沒有就回傳 null */
+export async function fetchMyChallenge(uid) {
+  const snap = await getDoc(doc(db, 'growth_challenge', uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+/**
+ * 主畫面顯示的連續天數。今天的進度用主畫面的資料（比較新）：
+ * 今天三件都做完、但 Cloud Function 還沒更新時，先自己往上加一天。
+ */
+export function displayStreak(progress, todayKey, todayDone) {
+  const streak = currentStreak(progress, todayKey);
+  if (!todayDone || progress?.lastCompleteDate === todayKey) return streak;
+  return progress?.lastCompleteDate === addDays(todayKey, -1) ? (progress.streak ?? 0) + 1 : 1;
+}
 
 export function currentStreak(doc, todayKey) {
   if (!doc?.lastCompleteDate) return 0;

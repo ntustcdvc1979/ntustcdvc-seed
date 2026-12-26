@@ -18,7 +18,7 @@ import ChallengeModal from './components/ChallengeModal';
 import InAppBrowserNotice from './components/InAppBrowserNotice';
 import { AI_ROLLOUT, checkIsAdmin } from './config/admin';
 import { canUseGrowthChallenge } from './config/growthChallenge';
-import { invalidateChallengeBoard } from './services/growthChallenge';
+import { invalidateChallengeBoard, fetchMyChallenge, displayStreak } from './services/growthChallenge';
 import { isDailyTaskDone } from './services/dailyTask';
 import { fetchQuotes } from './services/quotes';
 import { isMorningTime, getTitleConfig, getTodayKey, isTodayCheckIn } from './utils/gameLogic';
@@ -58,6 +58,7 @@ async function loadAllQuotes() {
 // AI 小助手用到時才下載（連同 Cloud Functions SDK），不拖慢首頁載入
 const AiChatModal = lazy(() => import('./components/AiChatModal'));
 const DailyTaskModal = lazy(() => import('./components/DailyTaskModal'));
+const ChallengeTodayModal = lazy(() => import('./components/ChallengeTodayModal'));
 // 心田（含畫板）打開時才下載
 const HeartFieldModal = lazy(() => import('./components/HeartFieldModal'));
 // 管理後台只有管理員會用到，一般使用者不需要下載
@@ -93,6 +94,9 @@ function App() {
   const [showAiChat, setShowAiChat] = useState(false);
   const [showHeartField, setShowHeartField] = useState(false);
   const [showDailyTask, setShowDailyTask] = useState(false);
+  const [showChallengeToday, setShowChallengeToday] = useState(false);
+  const [friendListTab, setFriendListTab] = useState('level');
+  const [myChallenge, setMyChallenge] = useState(null); // 自己的 growth_challenge 文件
   const [adminCheck, setAdminCheck] = useState({ uid: null, isAdmin: false });
   const [route, setRoute] = useState(() => window.location.hash);
 
@@ -110,6 +114,23 @@ function App() {
     if (sessionStorage.getItem(CHALLENGE_INVITE_LATER_KEY)) return;
     setShowChallengeInvite(true);
   }, [canJoinChallenge, hasUserData, hasJoinedChallenge]);
+
+  // 已加入挑戰：讀一次自己的進度（主畫面顯示連續天數）
+  const myUid = user?.uid;
+  const showsMyChallenge = canJoinChallenge && hasJoinedChallenge;
+  useEffect(() => {
+    if (!myUid || !showsMyChallenge) return;
+    let isMounted = true;
+    fetchMyChallenge(myUid)
+      .then((data) => { if (isMounted) setMyChallenge(data); })
+      .catch((err) => console.error('讀取挑戰進度失敗:', err));
+    return () => { isMounted = false; };
+  }, [myUid, showsMyChallenge]);
+
+  const openChallengeToday = () => {
+    setShowChallengeToday(true);
+    fetchMyChallenge(myUid).then(setMyChallenge).catch((err) => console.error('讀取挑戰進度失敗:', err));
+  };
 
   const openChallengeInvite = () => {
     setShowFriendList(false);
@@ -557,6 +578,17 @@ function App() {
     </div>
   );
 
+  // 寒假挑戰：今天的三件事用主畫面的資料（比 growth_challenge 文件新）
+  const todayKey = getTodayKey();
+  const challengeToday = {
+    water: isTodayCheckIn(userData.lastCheckIn),
+    journal: userData.lastJournalDate === todayKey,
+    task: isDailyTaskDone(userData, todayKey),
+  };
+  const challengeTodayDone = (challengeToday.water && challengeToday.journal && challengeToday.task)
+    || myChallenge?.lastCompleteDate === todayKey;
+  const challengeStreak = displayStreak(myChallenge, todayKey, challengeTodayDone);
+
   return (
     <div 
       className="min-h-screen w-full flex justify-center items-center bg-repeat bg-fixed" 
@@ -607,6 +639,19 @@ function App() {
                   <span>小任務</span>
                   {isDailyTaskDone(userData, getTodayKey()) && <span className="text-xs" aria-label="今天已完成">✔️</span>}
                 </button>
+
+                {/* 寒假成長挑戰：連續天數，點進去看今天三件事做到了沒（還沒加入的點了是邀請） */}
+                {canJoinChallenge && (
+                  <button
+                    onClick={hasJoinedChallenge ? openChallengeToday : openChallengeInvite}
+                    className="mt-1 cursor-pointer bg-white border-2 border-black px-3 py-1.5 rounded-xl font-black text-sm shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all flex items-center gap-1 whitespace-nowrap"
+                    style={{ color: theme.dark }}
+                  >
+                    <span>🔥</span>
+                    <span>{hasJoinedChallenge ? `寒假挑戰 ${challengeStreak} 天` : '寒假挑戰'}</span>
+                    {hasJoinedChallenge && challengeTodayDone && <span className="text-xs" aria-label="今天已完成">✔️</span>}
+                  </button>
+                )}
 
                 {ENABLE_CHALLENGE && (
                   <button
@@ -750,9 +795,27 @@ function App() {
               uid={user.uid}
               userData={userData}
               setUserData={setUserData}
-              inChallenge={canJoinChallenge && hasJoinedChallenge}
               onClose={() => setShowDailyTask(false)}
               onCompleted={() => { if (userData.growthChallengeJoinedAt) invalidateChallengeBoard(); }}
+            />
+          </Suspense>
+        )}
+
+        {/* 寒假挑戰：今天的進度 */}
+        {showChallengeToday && (
+          <Suspense fallback={null}>
+            <ChallengeTodayModal
+              streak={challengeStreak}
+              best={myChallenge?.best ?? 0}
+              today={challengeToday}
+              completed={challengeTodayDone}
+              onGo={{
+                water: () => { setShowChallengeToday(false); drawCard(); },
+                journal: () => { setShowChallengeToday(false); setShowHeartField(true); },
+                task: () => { setShowChallengeToday(false); setShowDailyTask(true); },
+              }}
+              onOpenBoard={() => { setShowChallengeToday(false); setFriendListTab('challenge'); setShowFriendList(true); }}
+              onClose={() => setShowChallengeToday(false)}
             />
           </Suspense>
         )}
@@ -793,9 +856,10 @@ function App() {
             currentUser={userData}
             setUserData={setUserData}
             showChallenge={canJoinChallenge}
+            initialTab={friendListTab}
             onJoinChallenge={openChallengeInvite}
-            onVisit={(t) => { setViewingUser(t); setShowFriendList(false); }}
-            onClose={() => setShowFriendList(false)}
+            onVisit={(t) => { setViewingUser(t); setShowFriendList(false); setFriendListTab('level'); }}
+            onClose={() => { setShowFriendList(false); setFriendListTab('level'); }}
           />
         )}
         {showEvents && (
