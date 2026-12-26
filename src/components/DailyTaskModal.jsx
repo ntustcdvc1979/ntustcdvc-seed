@@ -47,14 +47,14 @@ export default function DailyTaskModal({ uid, userData, setUserData, onClose, on
     if (record || assigning.current || assignFailed) return;
     assigning.current = true;
     const yesterday = userData.dailyTask?.id;
-    save({ date: today, id: pickDailyTask(yesterday ? [yesterday] : []).id, done: false })
+    save({ date: today, id: pickDailyTask(yesterday ? [yesterday] : [], userData.isTaoQin === true).id, done: false })
       .then((ok) => { if (!ok) setAssignFailed(true); })
       .finally(() => { assigning.current = false; });
     // 只在「今天還沒有小任務」時執行
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record, today, assignFailed]);
 
-  const change = () => save({ date: today, id: pickDailyTask([record.id]).id, done: false });
+  const change = () => save({ date: today, id: pickDailyTask([record.id], userData.isTaoQin === true).id, done: false });
   const complete = async () => {
     if (await save({ ...record, done: true, doneAt: Date.now() })) onCompleted();
   };

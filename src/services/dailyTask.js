@@ -9,17 +9,24 @@ import { DAILY_TASKS } from '../config/dailyTasks';
 
 export const findDailyTask = (id) => DAILY_TASKS.find((t) => t.id === id) ?? null;
 
+/** 這位使用者抽得到的任務（taoqinOnly 的只給道親） */
+export const availableDailyTasks = (isTaoQin) => DAILY_TASKS.filter((t) => isTaoQin || !t.taoqinOnly);
+
 /** 隨機抽一項，避開 excludeIds（例如昨天的、現在的） */
-export function pickDailyTask(excludeIds = []) {
-  const pool = DAILY_TASKS.filter((t) => !excludeIds.includes(t.id));
-  const list = pool.length > 0 ? pool : DAILY_TASKS;
+export function pickDailyTask(excludeIds = [], isTaoQin = false) {
+  const all = availableDailyTasks(isTaoQin);
+  const pool = all.filter((t) => !excludeIds.includes(t.id));
+  const list = pool.length > 0 ? pool : all;
   return list[Math.floor(Math.random() * list.length)];
 }
 
-/** 今天的小任務紀錄；還沒抽、是別天的、或任務已經下架都回傳 null */
+/** 今天的小任務紀錄；還沒抽、是別天的、任務已經下架、或這個人抽不到這項（例如不再是道親）都回傳 null */
 export function todayDailyTask(userData, todayKey) {
   const record = userData?.dailyTask;
-  return record?.date === todayKey && findDailyTask(record.id) ? record : null;
+  const task = record?.date === todayKey ? findDailyTask(record.id) : null;
+  if (!task) return null;
+  // 已經完成的照樣算，避免完成紀錄消失
+  return record.done || !task.taoqinOnly || userData.isTaoQin === true ? record : null;
 }
 
 export const isDailyTaskDone = (userData, todayKey) => todayDailyTask(userData, todayKey)?.done === true;

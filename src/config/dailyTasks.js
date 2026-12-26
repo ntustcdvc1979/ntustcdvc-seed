@@ -1,7 +1,8 @@
 /**
  * 每日小任務：每天隨機一項（同一天不變，除非自己按「換一個」），完成後計入寒假成長挑戰。
  * 每項附上相關的仙佛慈語（內容複製自資料庫 daily_quotes，id 是原本的文件 id）；
- * type 為 'Taoqin' 的只顯示給道親，和澆水抽慈語的規則一樣。每項至少要有一則 'non_Taoqin'。
+ * type 為 'Taoqin' 的只顯示給道親，和澆水抽慈語的規則一樣。每項至少要有一則 'non_Taoqin'；
+ * taoqinOnly: true 的任務（例如用到三寶的）只會抽給道親，慈語可以全部是 'Taoqin'。
  * 新增任務：在陣列加一筆即可，id 不要改（使用者資料存的是 id）。
  */
 export const DAILY_TASKS = [
@@ -170,6 +171,65 @@ export const DAILY_TASKS = [
         content: '如果天天吃肉殺生，你有讓眾生平安嗎？所以我們要自己平安，就要先讓眾生平安，這是我們躲劫避難的根本。',
         author: '南極仙翁',
         type: 'non_Taoqin'
+      }
+    ]
+  },
+  {
+    id: 'tidy-up',
+    icon: '🧹',
+    title: '掃地整理環境',
+    description: '掃地、擦桌子或收拾房間，把環境整理乾淨',
+    quotes: [
+      {
+        id: 'QVowyA6ej69S30X2AA4O',
+        content: '地上髒了要掃地，心如果髒了也要打掃，掃地掃地掃心地，心地乾淨，心性就能自處，淡泊明志。',
+        author: '濟公活佛',
+        type: 'non_Taoqin'
+      },
+      {
+        id: 'jquwlfFm3lo3HdlEiRGB',
+        content: '打掃佛堂就有功德，掃過的地，有一百個人走過，就跟一百個人結緣，擦佛堂、平香爐，凡是用過的人，都與你結善緣。',
+        author: '濟公活佛',
+        type: 'Taoqin'
+      },
+      {
+        id: 'SgJwc3vEfQrVG2oW9UOF',
+        content: '人生最重要的是找到源頭，找到你根本去路，就會覺得心很定。心定就會靜，靜下來才能處理很多人事物，才能有智慧去面臨一切的灑掃應對。',
+        author: '濟公活佛',
+        type: 'non_Taoqin'
+      }
+    ]
+  },
+  {
+    id: 'sanbao-calm',
+    icon: '🧘',
+    title: '用三寶靜心一分鐘',
+    description: '找一個安靜的地方，用三寶靜心一分鐘',
+    taoqinOnly: true,
+    quotes: [
+      {
+        id: '77Xk7XVCqpiKA7QQTsfJ',
+        content: '心靜不下來的時候，讀不下書的時候，就要閉目養神、守玄，智慧就會開了，因為你知道方向了。',
+        author: '龍女',
+        type: 'Taoqin'
+      },
+      {
+        id: 'XYdk4lq5t4zYQmDcEDSd',
+        content: '我們在恐懼害怕的時候，用三寶守玄、用五字真言讓我們內心安定，加上仙佛的力量，才能夠解決事情，對事情才有正面的幫助，只有緊張、害怕、擔心，對事情是沒幫助的。',
+        author: '濟顛和尚',
+        type: 'Taoqin'
+      },
+      {
+        id: 'mJgxJ9KZYCKS0vj7s4up',
+        content: '心不要亂想，如果有不好的念頭跑出來的時候，可以用默念三寶，用三寶把心降伏下來，開始想觀音菩薩的法相、濟公活佛的法相，想彌勒祖師的法相，讓自己不要去想著那些不好的東西。',
+        author: '藍采和大仙',
+        type: 'Taoqin'
+      },
+      {
+        id: 'L3buqzJzJzy3HYm1VEiz',
+        content: '希望各位徒兒修道以後，時常培養自己的平心靜氣，我們在平心靜氣的時候，智慧才能夠流露出來。',
+        author: '湖隱禪師濟公',
+        type: 'Taoqin'
       }
     ]
   }

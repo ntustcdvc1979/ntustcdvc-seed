@@ -648,7 +648,7 @@ function App() {
                     style={{ color: theme.dark }}
                   >
                     <span>🔥</span>
-                    <span>{hasJoinedChallenge ? `寒假挑戰 ${challengeStreak} 天` : '寒假挑戰'}</span>
+                    <span>{hasJoinedChallenge ? `${challengeStreak} 天` : '寒假挑戰'}</span>
                     {hasJoinedChallenge && challengeTodayDone && <span className="text-xs" aria-label="今天已完成">✔️</span>}
                   </button>
                 )}
