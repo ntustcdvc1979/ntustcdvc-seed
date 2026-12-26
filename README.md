@@ -41,7 +41,7 @@ src/
 
 | Collection | 說明 |
 | --- | --- |
-| `users` | 每位使用者一筆，欄位：`name`、`email`、`exp`、`stats`、`badges`、`collection`、`favorite`、`following`、`lastCheckIn`、`shortId`、`isTaoQin`；寒假挑戰另有 `growthChallengeJoinedAt`、`challengeNotify` |
+| `users` | 每位使用者一筆，欄位：`name`、`email`、`exp`、`stats`、`badges`、`collection`、`favorite`、`following`、`lastCheckIn`、`shortId`、`isTaoQin`；每日小任務 `dailyTask`（`{ date, id, done, doneAt }`）；寒假挑戰另有 `growthChallengeJoinedAt`、`challengeNotify` |
 | `daily_quotes` | 仙佛慈語，欄位：`content`、`author`、`type` |
 | `challenges` | 智慧考驗題目，欄位：`content` |
 | `events` | 活動公告，欄位：`title`、`description`、`posterUrl`、`endDate` |
@@ -140,9 +140,19 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 `node .\uploadPrompts.cjs`。資料庫的題目會變得和檔案一模一樣；沒有 `prompts.txt` 時使用
 `src/data/defaultReflectionPrompts.json` 的預設題目。
 
+## 每日小任務
+
+主畫面左側 🌾 心田 下方的 🎯 小任務 按鈕，今天完成過會打勾。
+
+- 每天第一次打開時隨機抽一項（避開昨天的），同一天不會變；按「🔄 換一個」才會重抽，按「✅ 我完成了」之後就不能換
+- 每項附上相關的仙佛慈語（2～4 則），非道親只看到一般慈語，和澆水抽慈語的規則一樣
+- 任務清單在 `src/config/dailyTasks.js`，慈語內容複製自 `daily_quotes`（附原本的文件 id）；新增任務加一筆即可，已有的 `id` 不要改
+- 記錄存在 `users/{uid}.dailyTask`，完成後由 `onUserWrittenForChallenge` 記進寒假成長挑戰
+
 ## 寒假成長挑戰
 
-每天 **💧 澆水**（領取慈語）＋ **🌾 寫心田**，兩件都完成算一天，累積連續完成天數。
+每天 **💧 澆水**（領取慈語）＋ **🌾 寫心田** ＋ **🎯 完成每日小任務**，三件都完成算一天，累積連續完成天數。
+（2026-12-26 起加入小任務；之前的日子只要澆水＋寫心田，`TASK_RULE_SINCE` 在前端與 Cloud Function 各有一份，要一起改）
 
 開放給所有登入的使用者。開放範圍由 `src/config/growthChallenge.js` 的 `GROWTH_CHALLENGE_ROLLOUT` 和
 `functions/growthChallenge.js` 的 `ROLLOUT` 控制（兩邊要一起改）：`'admin'` 只有管理員，`'all'` 全部開放。
@@ -160,7 +170,7 @@ https://ntustcdvc1979.github.io/ntustcdvc-seed/?openExternalBrowser=1
 - 今天還沒完成不會馬上歸零，最後完成日是昨天也還算連續；只有當天寫的心田才算數（補寫過去的日子不算）
 - 進度由 Cloud Function（`onUserWrittenForChallenge`）根據 `users` 的 `lastCheckIn`、`lastJournalDate` 自動更新，前端改不了天數
 - **每天早上 9:00、晚上 21:00（台灣時間）提醒**（`sendDailyChallengeReminder`）：用推播和 Gmail 提醒今天還沒完成的參加者，
-  各自照設定（推播、Gmail 分開）；內容依連續天數與今天還差哪一件（澆水／寫心田）而不同，晚上那次只提醒還沒做的；
+  各自照設定（推播、Gmail 分開）；內容依連續天數與今天還差哪一件（澆水／寫心田／小任務）而不同，晚上那次只提醒還沒做的；
   今天已經完成的人不會收到。提醒信寄到登入的 Google 帳戶 Email，寄出後會從 `mail_queue` 刪掉
 - 管理後台的「🔥 挑戰」分頁：參加名單、Email、連續天數、通知裝置數、說明信寄送狀態，可以把人移出（測試加入流程用）；
   「👀 預覽」可以看邀請視窗、還沒加入的人看到的排行榜、各種狀況下的提醒推播與信件（都不會真的加入或發送，提醒內容由 `previewChallengeReminders` 產生）；

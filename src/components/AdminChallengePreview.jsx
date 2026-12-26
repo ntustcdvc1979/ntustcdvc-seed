@@ -4,7 +4,7 @@ import { previewChallengeReminders } from '../services/growthChallenge';
 import GrowthChallengeModal from './GrowthChallengeModal';
 import ChallengeBoard from './ChallengeBoard';
 
-const NOT_STARTED = { water: false, journal: false };
+const NOT_STARTED = { water: false, journal: false, task: false };
 
 /**
  * 管理後台：預覽使用者看到的挑戰畫面（邀請視窗、還沒加入時的排行榜）和提醒內容。
@@ -101,7 +101,7 @@ function ReminderPreview() {
           ))}
         </div>
       ))}
-      <p className="text-[11px] font-bold" style={{ color: theme.muted }}>今天兩件都完成的人，早晚都不會收到提醒。</p>
+      <p className="text-[11px] font-bold" style={{ color: theme.muted }}>今天三件都完成的人，早晚都不會收到提醒。</p>
       <MailPreview title="✉️ 提醒信（例：晚上、只差心田）" mail={data.reminderMail} />
       <MailPreview title="✉️ 加入時的說明信" mail={data.welcomeMail} />
     </div>

@@ -7,6 +7,7 @@ import Switch from './Switch';
 const TASKS = [
   { icon: '💧', title: '每天澆水', text: '領取一則仙佛慈語' },
   { icon: '🌾', title: '每天寫心田', text: '記下今天的心情與省思' },
+  { icon: '🎯', title: '完成每日小任務', text: '每天一件實踐的小事' },
 ];
 
 /**
@@ -80,7 +81,7 @@ export default function GrowthChallengeModal({ onJoined, onDismiss, onClose, pre
               ))}
             </ul>
             <p className="text-sm font-bold leading-relaxed mb-1" style={{ color: theme.dark }}>
-              兩件都完成就算一天，累積 <span className="font-black" style={{ color: theme.soil }}>🔥 連續天數</span>，
+              三件都完成就算一天，累積 <span className="font-black" style={{ color: theme.soil }}>🔥 連續天數</span>，
               在排行榜和大家一起成長！
             </p>
             <div className="mb-5 text-left">
@@ -142,7 +143,7 @@ export default function GrowthChallengeModal({ onJoined, onDismiss, onClose, pre
                   : !notify.email ? '不接收 Gmail（可以在 ⚙️ 設定裡打開）' : '這次沒有寄出說明信'}
               </ResultRow>
               <ResultRow ok icon="🔥">
-                每天澆水＋寫心田，連續天數會顯示在「排行榜 → 寒假挑戰」
+                每天澆水＋寫心田＋小任務，連續天數會顯示在「排行榜 → 寒假挑戰」
               </ResultRow>
             </ul>
             <button

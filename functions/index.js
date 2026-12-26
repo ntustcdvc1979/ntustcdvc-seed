@@ -15,7 +15,7 @@
  *   getWisdomDraws        最近 7 天智慧語錄被抽到的語錄
  * 寒假成長挑戰
  *   joinGrowthChallenge        加入挑戰，並發送推播與歡迎信
- *   onUserWrittenForChallenge  使用者澆水 / 寫心田時，更新連續完成天數
+ *   onUserWrittenForChallenge  使用者澆水 / 寫心田 / 完成小任務時，更新連續完成天數
  *   sendDailyChallengeReminder 每天早上 9 點、晚上 9 點（台灣時間）用推播與 Gmail 提醒還沒完成的參加者
  *   sendChallengeReminderNow   管理後台：立刻發送一次提醒（測試用）
  *   previewChallengeReminders  管理後台：各種狀況下提醒的推播與信件內容（不發送）
@@ -54,7 +54,9 @@ import {
   COLLECTION as CHALLENGE,
   ROLLOUT as CHALLENGE_ROLLOUT,
   currentStreak,
+  dailyTaskDoneOn,
   initialProgress,
+  isDayComplete,
   isCountableDay,
   markTask,
   notifyPrefs,
@@ -473,7 +475,7 @@ export const joinGrowthChallenge = onCall(async (request) => {
     try {
       pushed = await sendPushToUser(db, uid, {
         title: '🌱 已加入寒假成長挑戰',
-        body: `${name}，每天澆水 💧＋寫心田 🌾，一起累積連續天數吧！`,
+        body: `${name}，每天澆水 💧＋寫心田 🌾＋小任務 🎯，一起累積連續天數吧！`,
       });
     } catch (err) {
       logger.warn('加入挑戰的推播失敗', { uid, error: err.message });
@@ -506,6 +508,8 @@ export const onUserWrittenForChallenge = onDocumentWritten('users/{uid}', async 
   const tasks = [];
   if (after.lastCheckIn !== before.lastCheckIn && isCountableDay(after.lastCheckIn)) tasks.push(['water', after.lastCheckIn]);
   if (after.lastJournalDate !== before.lastJournalDate && isCountableDay(after.lastJournalDate)) tasks.push(['journal', after.lastJournalDate]);
+  const taskDate = after.dailyTask?.date;
+  if (dailyTaskDoneOn(after, taskDate) && !dailyTaskDoneOn(before, taskDate) && isCountableDay(taskDate)) tasks.push(['task', taskDate]);
   const nameChanged = after.name && after.name !== before.name;
   if (tasks.length === 0 && !nameChanged) return;
 
@@ -623,7 +627,8 @@ export const previewChallengeReminders = onCall(async (request) => {
     { label: '剛加入、今天還沒開始', doc: { days: {}, streak: 0, best: 0 } },
     { label: '連續 5 天、今天還沒開始', doc: { days: {}, streak: 5, best: 5, lastCompleteDate: yesterday } },
     { label: '連續 5 天、今天澆水了', doc: { days: { [today]: { water: true } }, streak: 5, best: 5, lastCompleteDate: yesterday } },
-    { label: '今天寫了心田、還沒澆水', doc: { days: { [today]: { journal: true } }, streak: 0, best: 0 } },
+    { label: '今天寫了心田、還沒澆水和小任務', doc: { days: { [today]: { journal: true } }, streak: 0, best: 0 } },
+    { label: '連續 5 天、只差小任務', doc: { days: { [today]: { water: true, journal: true } }, streak: 5, best: 5, lastCompleteDate: yesterday } },
     { label: '中斷過（最高 7 天）', doc: { days: {}, streak: 7, best: 7, lastCompleteDate: prevDayKey(prevDayKey(yesterday)) } },
   ];
   const name = '小樹苗';
@@ -668,7 +673,7 @@ export const listGrowthChallengers = onCall(async (request) => {
       best: data.best ?? 0,
       lastCompleteDate: data.lastCompleteDate ?? null,
       today: data.days?.[today] ?? {},
-      completedDays: Object.values(data.days ?? {}).filter((day) => day.water && day.journal).length,
+      completedDays: Object.entries(data.days ?? {}).filter(([key, day]) => isDayComplete(key, day)).length,
       devices: tokens[i].data()?.tokens?.length ?? 0,
       mailStatus: mail?.status ?? null,
       mailError: mail?.error ?? null,

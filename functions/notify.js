@@ -109,7 +109,8 @@ function renderMail(lines) {
  * @param {{ title: string, body: string, left: string[] }} reminder
  */
 export function challengeReminderMail(name, reminder) {
-  const goWater = reminder.left.some((t) => t.includes('澆水'));
+  const next = reminder.left[0] ?? '';
+  const label = next.includes('澆水') ? '💧 現在就去澆水' : next.includes('心田') ? '🌾 現在就去寫心田' : '🎯 現在就去完成小任務';
   return {
     subject: reminder.title,
     ...renderMail([
@@ -117,7 +118,7 @@ export function challengeReminderMail(name, reminder) {
       '',
       reminder.body,
       '',
-      { button: goWater ? '💧 現在就去澆水' : '🌾 現在就去寫心田' },
+      { button: label },
       '',
       '不想收到這封信，可以在網站的「⚙️ 設定 → 寒假挑戰通知」關掉 Gmail。',
       '崇德心靈種子',
@@ -133,9 +134,10 @@ export function challengeWelcomeMail(name) {
     '',
     '你已經加入「寒假成長挑戰」，從今天開始和大家一起成長 🌱',
     '',
-    '每天完成這兩件事，就算完成一天：',
+    '每天完成這三件事，就算完成一天：',
     '💧 澆水：領取一則仙佛慈語',
     '🌾 心田：寫下今天的心情與省思',
+    '🎯 小任務：完成今天的每日小任務（在「心田」按鈕下方）',
     '',
     '連續完成的天數會顯示在排行榜的「寒假挑戰」，中斷了就從 1 重新開始。',
     '今天還沒完成也不會馬上歸零，隔天補上就能延續。',

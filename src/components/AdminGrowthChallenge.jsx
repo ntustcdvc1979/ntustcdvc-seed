@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { theme } from '../styles/theme';
 import { GROWTH_CHALLENGE_ROLLOUT } from '../config/growthChallenge';
-import { fetchGrowthChallengers, removeGrowthChallenger, invalidateChallengeBoard, sendChallengeReminderNow } from '../services/growthChallenge';
+import { isDayComplete, fetchGrowthChallengers, removeGrowthChallenger, invalidateChallengeBoard, sendChallengeReminderNow } from '../services/growthChallenge';
 import ConfirmDialog from './ConfirmDialog';
 import AdminChallengePreview from './AdminChallengePreview';
 
@@ -16,6 +16,7 @@ const MAIL_STATUS = {
 /** 管理後台：寒假成長挑戰的參加名單 */
 export default function AdminGrowthChallenge() {
   const [list, setList] = useState([]);
+  const [today, setToday] = useState(null); // 伺服器的今天（台灣時間）
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState(null); // 要移除的人
@@ -31,6 +32,7 @@ export default function AdminGrowthChallenge() {
         if (!isMounted) return;
         setList([...data.challengers].sort((a, b) => b.streak - a.streak || b.best - a.best || a.joinedAt - b.joinedAt));
         setLastReminder(data.lastReminder ?? {});
+        setToday(data.today);
         setStatus('ready');
       })
       .catch((err) => {
@@ -76,7 +78,7 @@ export default function AdminGrowthChallenge() {
     }
   };
 
-  const doneToday = list.filter((p) => p.today.water && p.today.journal).length;
+  const doneToday = list.filter((p) => isDayComplete(today, p.today, p.lastCompleteDate)).length;
 
   return (
     <section className="text-left">
@@ -94,7 +96,7 @@ export default function AdminGrowthChallenge() {
       </div>
       <p className="text-xs font-bold mt-1 mb-4 leading-relaxed" style={{ color: theme.muted }}>
         {status === 'ready' && `共 ${list.length} 人加入，今天 ${doneToday} 人完成。`}
-        每天澆水＋寫心田才算完成一天。
+        每天澆水＋寫心田＋小任務才算完成一天。
         {GROWTH_CHALLENGE_ROLLOUT === 'admin' && '目前只開放給管理員測試（src/config/growthChallenge.js）。'}
       </p>
 
@@ -203,6 +205,7 @@ function ChallengerRow({ player, onRemove }) {
         <span>
           今天 <span className={player.today.water ? '' : 'grayscale opacity-30'}>💧</span>
           <span className={player.today.journal ? '' : 'grayscale opacity-30'}>🌾</span>
+          <span className={player.today.task ? '' : 'grayscale opacity-30'}>🎯</span>
         </span>
         <span>{formatDate(player.joinedAt)} 加入</span>
         <span>{player.devices > 0 ? `🔔 ${player.devices} 台裝置` : '🔕 沒開通知'}</span>

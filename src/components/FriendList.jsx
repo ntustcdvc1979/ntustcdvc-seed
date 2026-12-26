@@ -3,6 +3,7 @@ import { auth, db } from '../firebase-config';
 import { collection, query, where, getDocs, limit, doc, setDoc, arrayUnion, arrayRemove, orderBy, documentId } from 'firebase/firestore';
 import ChallengeBoard from './ChallengeBoard';
 import { getTodayKey, isTodayCheckIn } from '../utils/gameLogic';
+import { isDailyTaskDone } from '../services/dailyTask';
 
 // Firestore 的 "in" 查詢一次最多只能帶 30 個值，追蹤人數超過就要分批查
 const IN_QUERY_LIMIT = 30;
@@ -162,6 +163,7 @@ export default function FriendList({ currentUser, onVisit, onClose, setUserData,
               myToday={{
                 water: isTodayCheckIn(currentUser?.lastCheckIn),
                 journal: currentUser?.lastJournalDate === getTodayKey(),
+                task: isDailyTaskDone(currentUser, getTodayKey()),
               }}
               keyword={searchInput.trim().toLowerCase()}
               onJoin={onJoinChallenge}

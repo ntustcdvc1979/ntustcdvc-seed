@@ -1,13 +1,14 @@
 /**
- * 寒假成長挑戰：每天「澆水」（領取慈語）＋「寫心田」，兩件都完成才算一天，累積連續完成天數。
+ * 寒假成長挑戰：每天「澆水」（領取慈語）＋「寫心田」＋「完成每日小任務」，三件都完成才算一天，累積連續完成天數。
+ * （TASK_RULE_SINCE 之前的日子只要澆水＋寫心田兩件）
  *
  * growth_challenge/{uid}
  *   name              暱稱（跟著 users/{uid}.name 更新）
  *   joinedAt          加入時間（ms）
- *   days              { 'YYYY-MM-DD': { water: true, journal: true } }
+ *   days              { 'YYYY-MM-DD': { water: true, journal: true, task: true, done: true } }（done = 那天完成了）
  *   streak            到 lastCompleteDate 為止的連續天數
  *   best              最高連續天數
- *   lastCompleteDate  最後一個兩件都完成的日期
+ *   lastCompleteDate  最後一個完成的日期
  *
  * 只有 Cloud Function 能寫（進度由 users/{uid} 的 lastCheckIn、lastJournalDate 變動觸發），
  * 前端改不了自己的天數；登入者可以讀，給排行榜用。
@@ -42,19 +43,27 @@ export function isCountableDay(key, now = Date.now()) {
   return typeof key === 'string' && (key === dayKey(now) || key === dayKey(now - DAY_MS));
 }
 
+/** 從這天起，每日小任務也要完成才算一天（之前的日子只看澆水＋心田） */
+export const TASK_RULE_SINCE = '2026-12-26';
+
+/** 某天的進度算不算完成 */
+export const isDayComplete = (key, day) =>
+  Boolean(day?.done) || Boolean(day?.water && day?.journal && (day?.task || key < TASK_RULE_SINCE));
+
 /**
  * 記下某天完成了一件事，回傳要寫回的欄位（沒有變化時回傳 null）。
  * @param {object} doc 目前的 growth_challenge 文件內容
  * @param {string} key 日期
- * @param {'water'|'journal'} task
+ * @param {'water'|'journal'|'task'} task
  */
 export function markTask(doc, key, task) {
   const day = { ...(doc.days?.[key] ?? {}) };
   if (day[task]) return null;
   day[task] = true;
+  const completed = isDayComplete(key, day);
+  if (completed) day.done = true;
 
   const update = { [`days.${key}`]: day };
-  const completed = day.water && day.journal;
   // 只會往後推進；補到比最後完成日還早的日子不影響連續天數
   if (completed && (!doc.lastCompleteDate || key > doc.lastCompleteDate)) {
     const streak = doc.lastCompleteDate === prevDayKey(key) ? (doc.streak ?? 0) + 1 : 1;
@@ -78,15 +87,17 @@ const taipeiHour = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', h
 export const reminderSlot = (now = Date.now()) => (Number(taipeiHour.format(now)) < 15 ? 'morning' : 'evening');
 
 /**
- * 提醒內容；今天兩件都已經完成的人不提醒（回傳 null）。
+ * 提醒內容；今天都已經完成的人不提醒（回傳 null）。
  * 早上提醒今天的挑戰，晚上只提醒還沒做的那一件。
  * @param {'morning'|'evening'} slot
  * @returns {{ title: string, body: string, left: string[] } | null}
  */
 export function reminderFor(doc, now = Date.now(), slot = reminderSlot(now)) {
   const today = doc.days?.[dayKey(now)] ?? {};
-  const left = [!today.water && '💧 澆水', !today.journal && '🌾 寫心田'].filter(Boolean);
-  if (left.length === 0) return null;
+  const key = dayKey(now);
+  // lastCompleteDate 是今天：已經算過完成（例如規則改成三件之前就完成了）
+  if (doc.lastCompleteDate === key || isDayComplete(key, today)) return null;
+  const left = [!today.water && '💧 澆水', !today.journal && '🌾 寫心田', !today.task && '🎯 小任務'].filter(Boolean);
 
   const streak = currentStreak(doc, now);
   const restarting = streak === 0 && (doc.best ?? 0) > 0;
@@ -134,11 +145,19 @@ export function applyUpdate(doc, update) {
   return next;
 }
 
-/** 加入挑戰時的初始進度：今天已經澆水 / 寫過心田的話直接算進去 */
+/** 使用者資料裡「這天的小任務已完成」 */
+export const dailyTaskDoneOn = (user, key) =>
+  typeof key === 'string' && user?.dailyTask?.date === key && user.dailyTask.done === true;
+
+/** 加入挑戰時的初始進度：今天已經澆水 / 寫過心田 / 完成小任務的話直接算進去 */
 export function initialProgress(user, now = Date.now()) {
   const today = dayKey(now);
   let doc = { days: {}, streak: 0, best: 0, lastCompleteDate: null };
-  for (const [task, done] of [['water', user?.lastCheckIn === today], ['journal', user?.lastJournalDate === today]]) {
+  for (const [task, done] of [
+    ['water', user?.lastCheckIn === today],
+    ['journal', user?.lastJournalDate === today],
+    ['task', dailyTaskDoneOn(user, today)],
+  ]) {
     const update = done && markTask(doc, today, task);
     if (update) doc = applyUpdate(doc, update);
   }

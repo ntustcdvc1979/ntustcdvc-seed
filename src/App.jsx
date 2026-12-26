@@ -19,6 +19,7 @@ import InAppBrowserNotice from './components/InAppBrowserNotice';
 import { AI_ROLLOUT, checkIsAdmin } from './config/admin';
 import { canUseGrowthChallenge } from './config/growthChallenge';
 import { invalidateChallengeBoard } from './services/growthChallenge';
+import { isDailyTaskDone } from './services/dailyTask';
 import { fetchQuotes } from './services/quotes';
 import { isMorningTime, getTitleConfig, getTodayKey, isTodayCheckIn } from './utils/gameLogic';
 import { detectInAppBrowser, escapeToExternalBrowser } from './utils/browserEnv';
@@ -56,6 +57,7 @@ async function loadAllQuotes() {
 
 // AI 小助手用到時才下載（連同 Cloud Functions SDK），不拖慢首頁載入
 const AiChatModal = lazy(() => import('./components/AiChatModal'));
+const DailyTaskModal = lazy(() => import('./components/DailyTaskModal'));
 // 心田（含畫板）打開時才下載
 const HeartFieldModal = lazy(() => import('./components/HeartFieldModal'));
 // 管理後台只有管理員會用到，一般使用者不需要下載
@@ -90,6 +92,7 @@ function App() {
   const [loginError, setLoginError] = useState(null);
   const [showAiChat, setShowAiChat] = useState(false);
   const [showHeartField, setShowHeartField] = useState(false);
+  const [showDailyTask, setShowDailyTask] = useState(false);
   const [adminCheck, setAdminCheck] = useState({ uid: null, isAdmin: false });
   const [route, setRoute] = useState(() => window.location.hash);
 
@@ -594,6 +597,17 @@ function App() {
                   {userData?.lastJournalDate === getTodayKey() && <span className="text-xs" aria-label="今天已記錄">✔️</span>}
                 </button>
 
+                {/* 每日小任務：每天隨機一項，完成後打勾 */}
+                <button
+                  onClick={() => setShowDailyTask(true)}
+                  className="mt-1 cursor-pointer border-2 border-black px-3 py-1.5 rounded-xl font-black text-sm shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-0.5 active:shadow-none transition-all flex items-center gap-1"
+                  style={{ backgroundColor: theme.yellow, color: theme.dark }}
+                >
+                  <span>🎯</span>
+                  <span>小任務</span>
+                  {isDailyTaskDone(userData, getTodayKey()) && <span className="text-xs" aria-label="今天已完成">✔️</span>}
+                </button>
+
                 {ENABLE_CHALLENGE && (
                   <button
                     onClick={drawChallenge}
@@ -725,6 +739,20 @@ function App() {
                 if (userData.growthChallengeJoinedAt) invalidateChallengeBoard();
                 setUserData(prev => ({ ...prev, lastJournalDate: dateKey }));
               }}
+            />
+          </Suspense>
+        )}
+
+        {/* 每日小任務 */}
+        {showDailyTask && (
+          <Suspense fallback={null}>
+            <DailyTaskModal
+              uid={user.uid}
+              userData={userData}
+              setUserData={setUserData}
+              inChallenge={canJoinChallenge && hasJoinedChallenge}
+              onClose={() => setShowDailyTask(false)}
+              onCompleted={() => { if (userData.growthChallengeJoinedAt) invalidateChallengeBoard(); }}
             />
           </Suspense>
         )}

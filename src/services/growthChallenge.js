@@ -29,6 +29,14 @@ export async function saveNotifyPref(uid, key, value) {
 }
 
 /** 現在的連續天數：最後完成日是今天或昨天才算（與 functions/growthChallenge.js 的 currentStreak 相同） */
+/** 從這天起，每日小任務也要完成才算一天（與 functions/growthChallenge.js 一致） */
+export const TASK_RULE_SINCE = '2026-12-26';
+
+/** 某天的進度算不算完成；lastCompleteDate 是那天也算（規則改成三件之前就完成的） */
+export const isDayComplete = (key, day, lastCompleteDate) =>
+  lastCompleteDate === key || Boolean(day?.done)
+  || Boolean(day?.water && day?.journal && (day?.task || key < TASK_RULE_SINCE));
+
 export function currentStreak(doc, todayKey) {
   if (!doc?.lastCompleteDate) return 0;
   return doc.lastCompleteDate === todayKey || doc.lastCompleteDate === addDays(todayKey, -1) ? (doc.streak ?? 0) : 0;

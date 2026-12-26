@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { theme } from '../styles/theme';
 import { getTodayKey } from '../utils/gameLogic';
-import { loadChallengeBoard, joinGrowthChallenge } from '../services/growthChallenge';
+import { loadChallengeBoard, joinGrowthChallenge, isDayComplete } from '../services/growthChallenge';
 import { enablePush, pushPermission, PUSH_REASON_TEXT } from '../services/push';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -11,7 +11,7 @@ const MEDALS = ['🥇', '🥈', '🥉'];
  * @param {string} currentUid
  * @param {boolean} joined 自己是否已加入
  * @param {boolean} wantsPush 設定裡有沒有開推播（關掉的人不再提醒開通知）
- * @param {{ water: boolean, journal: boolean }} myToday 自己今天的進度（主畫面的資料，比排行榜快取新）
+ * @param {{ water: boolean, journal: boolean, task: boolean }} myToday 自己今天的進度（主畫面的資料，比排行榜快取新）
  * @param {string} keyword 搜尋框的文字（小寫）
  * @param {() => void} onJoin 還沒加入時按「加入挑戰」
  */
@@ -36,7 +36,7 @@ export default function ChallengeBoard({ currentUid, joined, wantsPush, myToday,
   }, [today]);
 
   const ranked = players.map((p) => (p.uid === currentUid
-    ? { ...p, today: { water: p.today.water || myToday.water, journal: p.today.journal || myToday.journal } }
+    ? { ...p, today: { ...p.today, water: p.today.water || myToday.water, journal: p.today.journal || myToday.journal, task: p.today.task || myToday.task } }
     : p));
   // 同分（連續天數、最高紀錄都一樣）的人名次相同
   const ranks = [];
@@ -50,13 +50,13 @@ export default function ChallengeBoard({ currentUid, joined, wantsPush, myToday,
     <div className="space-y-4">
       {joined ? (
         <>
-          {me && <MyProgress player={me} />}
+          {me && <MyProgress player={me} today={today} />}
           {wantsPush && <NotificationSwitch />}
         </>
       ) : (
         <div className="p-4 border-2 border-black rounded-2xl text-center" style={{ backgroundColor: theme.bg }}>
-          <p className="font-black mb-1" style={{ color: theme.dark }}>每天澆水 💧＋寫心田 🌾</p>
-          <p className="text-xs font-bold mb-3" style={{ color: theme.muted }}>兩件都完成算一天，看看你能連續幾天！</p>
+          <p className="font-black mb-1" style={{ color: theme.dark }}>每天澆水 💧＋寫心田 🌾＋小任務 🎯</p>
+          <p className="text-xs font-bold mb-3" style={{ color: theme.muted }}>三件都完成算一天，看看你能連續幾天！</p>
           <button
             type="button"
             onClick={onJoin}
@@ -79,7 +79,7 @@ export default function ChallengeBoard({ currentUid, joined, wantsPush, myToday,
         ) : (
           <ol className="space-y-3">
             {visible.map((p) => (
-              <PlayerRow key={p.uid} player={p} rank={rankOf.get(p.uid)} isMe={p.uid === currentUid} />
+              <PlayerRow today={today} key={p.uid} player={p} rank={rankOf.get(p.uid)} isMe={p.uid === currentUid} />
             ))}
           </ol>
         )}
@@ -90,8 +90,8 @@ export default function ChallengeBoard({ currentUid, joined, wantsPush, myToday,
 
 const sameScore = (a, b) => a.current === b.current && (a.best ?? 0) === (b.best ?? 0);
 
-function PlayerRow({ player, rank, isMe }) {
-  const done = player.today.water && player.today.journal;
+function PlayerRow({ player, rank, isMe, today }) {
+  const done = isDayComplete(today, player.today, player.lastCompleteDate);
   return (
     <li
       className="p-3 border-2 border-black rounded-2xl flex items-center gap-3 bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
@@ -106,6 +106,7 @@ function PlayerRow({ player, rank, isMe }) {
           今天
           <TaskDot done={player.today.water} icon="💧" label="澆水" />
           <TaskDot done={player.today.journal} icon="🌾" label="心田" />
+          <TaskDot done={player.today.task} icon="🎯" label="小任務" />
           {done && <span className="font-black" style={{ color: theme.green }}>完成</span>}
         </p>
       </div>
@@ -130,9 +131,11 @@ function TaskDot({ done, icon, label }) {
 }
 
 /** 自己今天的進度 */
-function MyProgress({ player }) {
-  const { water, journal } = player.today;
-  const left = [!water && '💧 澆水', !journal && '🌾 寫心田'].filter(Boolean);
+function MyProgress({ player, today }) {
+  const { water, journal, task } = player.today;
+  const left = isDayComplete(today, player.today, player.lastCompleteDate)
+    ? []
+    : [!water && '💧 澆水', !journal && '🌾 寫心田', !task && '🎯 小任務'].filter(Boolean);
   return (
     <div className="p-4 border-2 border-black rounded-2xl flex items-center gap-4" style={{ backgroundColor: theme.bg }}>
       <div className="text-center shrink-0">
